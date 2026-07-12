@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PROJECT TITAN - Tactical Gunsmith & Ballistics Laboratory</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Chart.js for Ballistics Trajectory Visualizer -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- QRCode.js for lobby link generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        titan: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            900: '#0c4a6e',
+                            cyan: '#00f0ff',
+                            orange: '#ff6c00',
+                            purple: '#a100ff',
+                            green: '#00ff66',
+                            red: '#ff003c',
+                            gold: '#ffd700'
+                        },
+                        darkBg: '#080c14',
+                        darkPanel: '#0f172a',
+                        darkBorder: '#1e293b'
+                    },
+                    fontFamily: {
+                        mono: ['Courier New', 'Courier', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@500;600;700&display=swap');
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: #050811;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+        .hud-text {
+            font-family: 'Orbitron', sans-serif;
+        }
+        .cyber-glow {
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.2);
+        }
+        .cyber-glow-orange {
+            box-shadow: 0 0 15px rgba(255, 108, 0, 0.2);
+        }
+        .cyber-border {
+            position: relative;
+        }
+        .cyber-border::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 1px;
+            background: linear-gradient(90deg, transparent, #00f0ff, transparent);
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #00f0ff;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+    <!-- TOP HUD BAR -->
+    <header class="border-b border-titan-500/20 bg-darkBg/90 backdrop-blur-md sticky top-0 z-50 px-4 py-2 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-titan-cyan to-titan-purple flex items-center justify-center font-bold text-black text-xl tracking-wider select-none animate-pulse">
+                T
+            </div>
+            <div>
+                <h1 class="hud-text text-lg font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-white to-titan-cyan">
+                    PROJECT TITAN
+                </h1>
+                <p class="text-xs text-titan-cyan/60 tracking-wider font-mono">MASTER CORE SYSTEM v1.08 // AAA ENVIRONMENT</p>
+            </div>
+        </div>
+
+        <!-- System State Monitor -->
+        <div class="hidden md:flex items-center gap-6 text-xs font-mono">
+            <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-titan-green animate-ping"></span>
+                <span class="text-slate-400">SERVER STATUS:</span>
+                <span class="text-titan-green font-bold">DEDICATED ONLINE</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-slate-400">ENGINE:</span>
+                <span class="text-titan-cyan font-bold">UNREAL 5.6 ALPHA</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-slate-400">TICKRATE:</span>
+                <span class="text-titan-orange font-bold">128 Hz</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <span class="bg-titan-cyan/10 border border-titan-cyan/30 text-titan-cyan px-2 py-1 rounded text-xs font-mono">
+                LOBBY ID: <span id="hud-lobby-id" class="font-bold">N/A</span>
+            </span>
+            <button id="btn-show-guide" class="text-slate-400 hover:text-white transition p-1">
+                <i data-lucide="help-circle" class="w-5 h-5"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- CORE WORKSPACE -->
+    <main class="flex-1 w-full max-w-[1800px] mx-auto p-4 grid grid-cols-1 xl:grid-cols-12 gap-4">
+        
+        <!-- LEFT PANEL: GUNSMITH SYSTEM & ATTRIBUTES (5 Cols) -->
+        <section class="xl:col-span-5 flex flex-col gap-4">
+            
+            <!-- Gunsmith Weapon Base Selection -->
+            <div class="bg-darkPanel/60 border border-slate-800 rounded-lg p-4 cyber-border">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="hud-text text-sm font-bold text-titan-cyan flex items-center gap-2">
+                        <i data-lucide="crosshair" class="w-4 h-4"></i> CHỌN NỀN TẢNG VŨ KHÍ (WEAPON PLATFORM)
+                    </h2>
+                    <span class="text-xs bg-slate-800 text-slate-400 px-2 py-0.5 rounded font-mono">700+ WEAPONS IN CORE</span>
+                </div>
+                
+                <div class="grid grid-cols-3 gap-2" id="weapon-platforms">
+                    <!-- Dynamic weapon selection buttons -->
+                </div>
+            </div>
+
+            <!-- Gunsmith Modding Station -->
+            <div class="bg-darkPanel/60 border border-slate-800 rounded-lg p-4 flex-1 flex flex-col">
+                <div class="flex justify-between items-center mb-3 pb-2 border-b border-slate-800">
+                    <h2 class="hud-text text-sm font-bold text-titan-cyan flex items-center gap-2">
+                        <i data-lucide="wrench" class="w-4 h-4"></i> HỆ THỐNG GUNSMITH (MODS & AMMUNITION)
+                    </h2>
+                    <span id="weapon-class-badge" class="text-xs font-mono px-2 py-0.5 rounded">Rifle</span>
+                </div>
+
+                <!-- Weapon Visualized Placeholder (using SVG drawing dynamically based on attachments) -->
+                <div class="relative bg-black/40 border border-slate-900 rounded-lg h-44 flex flex-col items-center justify-center p-2 mb-4 overflow-hidden">
+                    <div class="absolute inset-0 bg-[linear-gradient(rgba(0,240,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(0,240,255,0.03)_1px,transparent_1px)] bg-[size:16px_16px]"></div>
+                    
+                    <!-- SVG Weapon Representation -->
+                    <svg id="gunsmith-svg" class="w-full h-32 z-10 transition-all duration-300 drop-shadow-[0_0_10px_rgba(0,240,255,0.15)]" viewBox="0 0 500 150">
+                        <!-- Background text grid -->
+                        <text x="10" y="20" fill="rgba(0,240,255,0.1)" font-family="monospace" font-size="10">XM-TITAN GUNSMITH WORKBENCH</text>
+                        <text id="svg-weapon-code" x="10" y="140" fill="rgba(0,240,255,0.2)" font-family="monospace" font-size="9">CODE: PT-M4-DEFAULT</text>
+                        
+                        <!-- Static/Dynamic Gun Parts drawing here -->
+                        <g id="svg-gun-assembly" transform="translate(50, 20)">
+                            <!-- Dynamic SVG nodes injected by JS -->
+                        </g>
+                    </svg>
+
+                    <!-- Tactical Overlays -->
+                    <div class="absolute bottom-2 right-2 flex gap-2 z-10 text-[10px] font-mono text-slate-500">
+                        <span id="svg-dimension">L: 840mm</span>
+                        <span>W: 3.42kg</span>
+                    </div>
+                </div>
+
+                <!-- Attachment Selector Slots -->
+                <div class="flex-1 overflow-y-auto pr-1 max-h-[380px] space-y-2" id="gunsmith-slots">
+                    <!-- Gunsmith parts selector injected dynamically -->
+                </div>
+
+                <!-- Share Configuration Code -->
+                <div class="mt-4 pt-4 border-t border-slate-800 flex items-center gap-2">
+                    <div class="flex-1">
+                        <label class="text-[10px] font-mono text-slate-500 block">SHARE BUILD CODE (PT-GUNSMITH SPEC)</label>
+                        <input id="build-code-input" type="text" readonly class="w-full bg-black/60 border border-slate-800 rounded px-2 py-1 text-xs font-mono text-titan-cyan" value="PT-LOADING">
+                    </div>
+                    <button id="btn-copy-build" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-2 rounded flex items-center gap-1 text-xs mt-4 transition">
+                        <i data-lucide="copy" class="w-4 h-4"></i> Sao chép
+                    </button>
+                </div>
+            </div>
+
+            <!-- Realtime Attribute Gauges (60+ internal stats condensed to 6 primary gauges) -->
+            <div class="bg-darkPanel/60 border border-slate-800 rounded-lg p-4">
+                <h2 class="hud-text text-sm font-bold text-titan-cyan mb-3 flex items-center gap-2">
+                    <i data-lucide="bar-chart-2" class="w-4 h-4"></i> CHỈ SỐ SÚNG THỜI GIAN THỰC (AAA SPECS)
+                </h2>
+                <div class="grid grid-cols-2 gap-x-4 gap-y-3" id="weapon-attributes">
+                    <!-- Dynamic stat gauges injected by JS -->
+                </div>
+            </div>
+
+        </section>
+
+        <!-- CENTER PANEL: LIVE BALISTICS RANGE & TEST DUMMY (4 Cols) -->
+        <section class="xl:col-span-4 flex flex-col gap-4">
+            
+            <!-- Advanced Ballistics Config & Simulation Screen -->
+            <div class="bg-darkPanel/60 border border-slate-800 rounded-lg p-4 flex-1 flex flex-col">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="hud-text text-sm font-bold text-titan-cyan flex items-center gap-2">
+                        <i data-lucide="activity" class="w-4 h-4"></i> GIẢ LẬP ĐƯỜNG ĐẠN VẬT LÝ
+                    </h2>
+                    <span class="text-xs font-mono text-titan-orange animate-pulse">PHYSICS ON</span>
+                </div>
+
+                <!-- Simulation Settings (Wind, Distance, Gravity) -->
+                <div class="grid grid-cols-3 gap-2 bg-black/30 p-2.5 rounded-lg border border-slate-900 mb-3 text-xs">
+                    <div>
+                        <label class="text-slate-500 block mb-1">Gió Ngang (m/s)</label>
+                        <input id="slider-wind" type="range" min="-15" max="15" value="5" class="w-full accent-titan-cyan">
+                        <span id="val-wind" class="font-mono text-titan-cyan">5 m/s (→)</span>
+                    </div>
+                    <div>
+                        <label class="text-slate-500 block mb-1">Cự ly Bia (m)</label>
+                        <input id="slider-distance" type="range" min="50" max="1000" step="50" value="300" class="w-full accent-titan-cyan">
+                        <span id="val-distance" class="font-mono text-titan-cyan">300m</span>
+                    </div>
+                    <div>
+                        <label class="text-slate-500 block mb-1">Trọng Lực (G)</label>
+                        <input id="slider-gravity" type="range" min="0" max="3" step="0.1" value="1.0" class="w-full accent-titan-cyan">
+                        <span id="val-gravity" class="font-mono text-titan-cyan">1.0 G (Earth)</span>
+                    </div>
+                </div>
+
+                <!-- Trajectory Chart Visualization -->
+                <div class="relative bg-black/40 border border-slate-950 rounded-lg h-44 mb-3 flex items-center justify-center p-1">
+                    <canvas id="ballisticsChart" class="w-full h-full"></canvas>
+                </div>
+
+                <!-- Fire Controls & Output -->
+                <div class="grid grid-cols-2 gap-2 text-xs mb-3">
+                    <div class="bg-black/40 p-2 rounded border border-slate-900 font-mono">
+                        <span class="text-slate-500 block">Vận tốc đầu nòng:</span>
+                        <span id="sim-bullet-speed" class="text-titan-green font-bold text-sm">950 m/s</span>
+                        <span class="text-slate-500 block mt-1">Độ rơi của đạn:</span>
+                        <span id="sim-bullet-drop" class="text-titan-red font-bold text-sm">0.00m</span>
+                    </div>
+                    <div class="bg-black/40 p-2 rounded border border-slate-900 font-mono">
+                        <span class="text-slate-500 block">Độ lệch gió:</span>
+                        <span id="sim-wind-drift" class="text-titan-cyan font-bold text-sm">0.00m</span>
+                        <span class="text-slate-500 block mt-1">Thời gian bay (TT):</span>
+                        <span id="sim-travel-time" class="text-titan-orange font-bold text-sm">0.31 s</span>
+                    </div>
+                </div>
+
+                <!-- Shooting Actions -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-fire-single" class="bg-gradient-to-r from-titan-cyan to-titan-500 hover:from-titan-500 hover:to-titan-600 text-black font-black py-3 rounded-lg text-sm tracking-wider uppercase transition cyber-glow">
+                        ⚡ KHAI HỎA (FIRE)
+                    </button>
+                    <button id="btn-fire-burst" class="bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-3 rounded-lg text-sm tracking-wider uppercase transition border border-slate-700">
+                        ⚙ BẮN LOẠT (BURST)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dynamic Damage Test Dummy (Vùng sát thương của GDD) -->
+            <div class="bg-darkPanel/60 border border-slate-800 rounded-lg p-4">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 class="hud-text text-sm font-bold text-titan-cyan flex items-center gap-2">
+                        <i data-lucide="user" class="w-4 h-4"></i> BIA CHẤN THƯƠNG (BODY DAMAGE MAP)
+                    </h2>
+                    <button id="btn-clear-damage" class="text-[10px] text-slate-500 hover:text-slate-300 font-mono">XÓA SỐ LIỆU</button>
+                </div>
+
+                <div class="flex gap-4 items-center">
+                    <!-- SVG Interactive Body Map -->
+                    <div class="w-1/2 bg-black/40 rounded-lg p-2 flex justify-center border border-slate-900 relative">
+                        <svg class="h-56 w-auto" viewBox="0 0 100 220" id="body-dummy-svg">
+                            <!-- Head -->
+                            <circle cx="50" cy="25" r="12" fill="#1e293b" stroke="#334155" stroke-width="1.5" class="dummy-part cursor-pointer hover:fill-titan-red/30" data-part="head"></circle>
+                            <text x="50" y="27" font-size="6" fill="#64748b" text-anchor="middle" font-family="monospace">HEAD</text>
+                            
+                            <!-- Neck -->
+                            <rect x="46" y="37" width="8" height="8" fill="#1e293b" stroke="#334155" stroke-width="1.5" class="dummy-part cursor-pointer hover:fill-titan-red/30" data-part="neck"></rect>
+                            
+                            <!-- Torso / Chest -->
+                            <path d="M 32,45 L 68,45 L 65,95 L 35,95 Z" fill="#1e293b" stroke="#334155" stroke-width="1.5" class="dummy-part cursor-pointer hover:fill-titan-red/30" data-part="chest"></path>
+                            <text x="50" y="70" font-size="7" fill="#64748b" text-anchor="middle" font-family="monospace">CHEST</text>
+                            
+                            <!-- Abdomen / Stomach -->
+                            <rect x="35" y="95" width="30" height="25" fill="#1e293b" stroke="#334155" stroke-width="1.5" class="dummy-part cursor-pointer hover:fill-titan-red/30" data-part="stomach"></rect>
+                            <text x="50" y="110" font-size="6" fill="#64748b" text-anchor="middle" font-family="monospace">STOMACH</text>
+                            
+                            <!-- Left Arm -->
+                            <path d="M 32,45 L 20,95 L 25,100 L 32,55 Z" fill="#1e293b" stroke="#334155" stroke-width="1.5" class="dummy-part cursor-pointer hover:fill-titan-red/30" data-part="leftArm"></path>
+                            <!-- Right Arm -->
+                            <path d="M 68,45 L 80,95 L 75,100 L 68,55 Z" fill="#1e293b" stroke="#334155" stroke-width="1.5" class="dummy-part cursor-pointer hover:fill-titan-red/30" data-part="rightArm"></path>
+                            
+                            <!-- Left Leg -->
+                            <path d="M 35,120 L 30,195 L 42,195 L 48,120 Z" fill="#1e293b" stroke="#334155" stroke-width="1.5" class="dummy-part cursor-pointer hover:fill-titan-red/30" data-part="leftLeg"></path>
+                            <!-- Right Leg -->
+                            <path d="M 65,120 L 70,195 L 58,195 L 52,120 Z" fill="#1e293b" stroke="#334155" stroke-width="1.5" class="dummy-part cursor-pointer hover:fill-titan-red/30" data-part="rightLeg"></path>
+                        </svg>
+                        <div class="absolute inset-x-0 bottom-1 text-center text-[10px] text-slate-500 font-mono">BẤM VÀO PHẦN THÂN ĐỂ KIỂM THỬ</div>
+                    </div>
+
+                    <!-- Hit & Damage Statistics -->
+                    <div class="w-1/2 flex flex-col gap-2">
+                        <div class="bg-black/50 p-2 rounded border border-slate-800 text-xs font-mono">
+                            <span class="text-slate-500">PHÁT BẮN CUỐI:</span>
+                            <div class="text-sm font-bold text-titan-orange" id="last-hit-part">CHƯA KHAI HỎA</div>
+                        </div>
+                        <div class="bg-black/50 p-2 rounded border border-slate-800 text-xs font-mono">
+                            <span class="text-slate-500">SÁT THƯƠNG GÂY RA:</span>
+                            <div class="text-xl font-bold text-titan-red" id="last-hit-dmg">0 HP</div>
+                        </div>
+                        <div class="bg-black/50 p-2 rounded border border-slate-800 text-xs font-mono">
+                            <span class="text-slate-500">ĐỘ XUYÊN GIÁP:</span>
+                            <div class="text-sm font-bold text-titan-cyan" id="last-hit-armor">N/A</div>
+                        </div>
+                        <div class="bg-black/50 p-2 rounded border border-slate-800 text-xs font-mono">
+                            <span class="text-slate-500">HIỆU ỨNG CHIẾN THUẬT:</span>
+                            <div class="text-[11px] text-slate-300 leading-tight" id="last-hit-debuff">Sẵn sàng nhận dữ liệu thử nghiệm tác chiến từ nòng súng.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- RIGHT PANEL: DEDICATED MULTIPLAYER LOBBY (3 Cols) -->
+        <section class="xl:col-span-3 flex flex-col gap-4">
+            
+            <!-- Multiplayer Lobby Configuration & QR Sync -->
+            <div class="bg-darkPanel/60 border border-slate-800 rounded-lg p-4 flex flex-col flex-1">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="hud-text text-sm font-bold text-titan-cyan flex items-center gap-2">
+                        <i data-lucide="users" class="w-4 h-4"></i> PHÒNG CHỜ ĐỒNG BỘ (TACTICAL LOBBY)
+                    </h2>
+                    <span id="lobby-status-indicator" class="text-xs font-mono bg-titan-green/20 text-titan-green px-2 py-0.5 rounded">ONLINE</span>
+                </div>
+
+                <!-- Create/Join Room Controls -->
+                <div id="lobby-creation-panel" class="space-y-3">
+                    <div>
+                        <label class="text-xs text-slate-400 block mb-1">TÊN PHÒNG CHỜ (LOBBY NAME)</label>
+                        <input id="lobby-name-input" type="text" class="w-full bg-black/60 border border-slate-800 rounded px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-titan-cyan" value="HQ TAC-CENTER #01">
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-xs text-slate-400 block mb-1">SỐ LƯỢNG MAX</label>
+                            <select id="lobby-max-players" class="w-full bg-black/60 border border-slate-800 rounded px-2 py-1.5 text-xs text-white">
+                                <option value="4">4 Lính</option>
+                                <option value="8">8 Lính</option>
+                                <option value="16" selected>16 Lính (CQB)</option>
+                                <option value="64">64 Lính (War)</option>
+                                <option value="128">128 Lính (Titan)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-400 block mb-1">MẬT KHẨU</label>
+                            <input id="lobby-password" type="password" placeholder="Trống" class="w-full bg-black/60 border border-slate-800 rounded px-2.5 py-1.5 text-xs font-mono text-white">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btn-create-lobby" class="bg-titan-cyan hover:bg-titan-cyan/80 text-black font-bold py-2 rounded text-xs tracking-wider transition">
+                            TẠO PHÒNG
+                        </button>
+                        <button id="btn-join-preset" class="bg-slate-800 hover:bg-slate-700 text-slate-200 py-2 rounded text-xs transition border border-slate-700">
+                            VÀO PHÒNG KHÁC
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Active Lobby State (Hidden by default, shown once generated) -->
+                <div id="active-lobby-panel" class="hidden flex-1 flex flex-col justify-between mt-2 pt-2 border-t border-slate-800/80">
+                    <div class="space-y-3">
+                        <div class="bg-black/50 p-2.5 rounded border border-slate-800/60 font-mono text-xs">
+                            <div class="flex justify-between mb-1">
+                                <span class="text-slate-500">ID PHÒNG:</span>
+                                <span id="lobby-active-id" class="text-titan-cyan font-bold">AF782B19</span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="text-slate-500">CHẾ ĐỘ CHƠI:</span>
+                                <span class="text-slate-300">Co-Op Boss Raid</span>
+                            </div>
+                        </div>
+
+                        <!-- Player List with dynamically loaded statuses -->
+                        <div class="space-y-1.5">
+                            <span class="text-xs text-slate-500 block font-mono">DANH SÁCH THÀNH VIÊN</span>
+                            <div id="lobby-player-list" class="space-y-1 max-h-[160px] overflow-y-auto pr-1">
+                                <!-- Dynamically loaded lobby users -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Host & Sync Actions -->
+                    <div class="space-y-2 pt-4">
+                        <div class="flex justify-center p-2 bg-white rounded-lg w-28 h-28 mx-auto" id="lobby-qrcode"></div>
+                        <p class="text-center text-[10px] font-mono text-slate-500">Quét mã QR để mời bạn bè tham gia Lobby</p>
+                        
+                        <div class="grid grid-cols-2 gap-2">
+                            <button id="btn-toggle-ready" class="bg-titan-green hover:bg-titan-green/80 text-black font-bold py-2 rounded text-xs tracking-wider transition">
+                                SẴN SÀNG
+                            </button>
+                            <button id="btn-leave-lobby" class="bg-slate-800 hover:bg-slate-700 text-slate-300 py-2 rounded text-xs transition">
+                                THOÁT
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Developer Debug Console Logs -->
+            <div class="bg-darkPanel/60 border border-slate-800 rounded-lg p-4 h-48 flex flex-col justify-between">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                    <span class="hud-text text-xs font-bold text-titan-cyan flex items-center gap-1">
+                        <i data-lucide="terminal" class="w-3.5 h-3.5"></i> TITAN DEBUG NETWORK LOG
+                    </span>
+                    <span class="w-2 h-2 rounded-full bg-titan-green animate-ping"></span>
+                </div>
+                <div class="flex-1 overflow-y-auto font-mono text-[10px] text-slate-400 space-y-1 mt-2 pr-1" id="debug-log-container">
+                    <!-- Dynamic logs injected here -->
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- FOOTER LICENSE -->
+    <footer class="border-t border-slate-900 bg-black/80 px-4 py-2 text-center text-xs text-slate-500 flex flex-col md:flex-row justify-between items-center gap-2">
+        <p>© 2026 PROJECT TITAN AAA STUDIO GAMEPLAY ENGINEERING MODULE. ALL RIGHTS RESERVED.</p>
+        <div class="flex gap-4">
+            <span class="text-titan-cyan">DEPT: Weapon Framework Division</span>
+            <span class="text-slate-600">|</span>
+            <span class="text-titan-orange">GDD Compliance: APPROVED</span>
+        </div>
+    </footer>
+
+    <!-- OVERLAY MANUAL/HELP MODAL -->
+    <div id="guide-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-[100] p-4">
+        <div class="bg-darkPanel border border-slate-800 rounded-lg max-w-lg w-full p-6 relative">
+            <button id="btn-close-guide" class="absolute top-4 right-4 text-slate-400 hover:text-white">
+                <i data-lucide="x" class="w-6 h-6"></i>
+            </button>
+            <h3 class="hud-text text-lg font-bold text-titan-cyan mb-4 flex items-center gap-2">
+                <i data-lucide="info" class="w-5 h-5"></i> THÔNG TIN GIẢ LẬP TÁC CHIẾN
+            </h3>
+            <div class="space-y-4 text-xs leading-relaxed text-slate-300">
+                <p>Hệ thống này được xây dựng bám sát theo thông số kỹ thuật của <strong>Project Titan GDD (Game Design Document)</strong>:</p>
+                <div class="p-3 bg-black/40 rounded border border-slate-800 space-y-2 font-mono">
+                    <p><strong class="text-titan-cyan">Gunsmith System:</strong> Tương tác và mod súng theo thời gian thực. Thay đổi phụ kiện ảnh hưởng đến 15+ thuộc tính, tự động biên dịch mã Build Code để chia sẻ.</p>
+                    <p><strong class="text-titan-orange">Advanced Ballistics:</strong> Mô phỏng đạn bay vật lý (Physical Projectile). Bullet Drop và Wind Drift thay đổi dựa theo trọng lực, loại đạn súng và gió môi trường.</p>
+                    <p><strong class="text-titan-green">Damage Dummy Map:</strong> Bia bắn chia vùng tổn thương sinh học (Đầu, Cổ, Ngực, Bụng, Tay, Chân) kèm theo hiệu ứng suy giảm chỉ số chiến đấu trực tiếp.</p>
+                    <p><strong class="text-titan-purple">Tactical Lobby QR:</strong> Giả lập phòng chờ đa người chơi, cập nhật trạng thái kết nối mạng thời gian thực.</p>
+                </div>
+                <p class="text-slate-400">Thiết kế bởi Đội ngũ Công nghệ Gameplay Core. Vận hành trên Unreal Engine 5.6 & Unity 6 Web Compiler.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCRIPT LOGIC -->
+    <script>
+        // Core Web State Management
+        const WEAPONS_DATA = {
+            m4: {
+                name: 'XM-4 Tactical Carbon',
+                class: 'Rifle',
+                weight: 3.4,
+                baseDamage: 38,
+                fireRate: 800,
+                bulletSpeed: 910,
+                maxPenetration: 45, // AP mm
+                ammoType: '5.56 NATO',
+                desc: 'Khẩu súng trường tấn công đa nhiệm, nền tảng tối ưu hóa của Liên minh Titan.',
+                presets: {
+                    muzzle: 'compensator',
+                    barrel: 'militia_16',
+                    stock: 'collapsible',
+                    magazine: 'ext_45',
+                    optic: 'red_dot',
+                    ammo: 'ap_ammo',
+                    foregrip: 'vertical'
+                }
+            },
+            vector: {
+                name: 'KRISS Vector Quantum',
+                class: 'SMG',
+                weight: 2.7,
+                baseDamage: 24,
+                fireRate: 1200,
+                bulletSpeed: 380,
+                maxPenetration: 15,
+                ammoType: '.45 ACP',
+                desc: 'Tiểu liên cận chiến tốc độ cực đại, độ giật triệt tiêu ngược đặc thù.',
+                presets: {
+                    muzzle: 'suppressor',
+                    barrel: 'cqb_7',
+                    stock: 'skeleton',
+                    magazine: 'ext_45',
+                    optic: 'iron',
+                    ammo: 'jhp_ammo',
+                    foregrip: 'angled'
+                }
+            },
+            barrett: {
+                name: 'Barrett M82 .50 Titan',
+                class: 'Sniper',
+                weight: 14.2,
+                baseDamage: 145,
+                fireRate: 50,
+                bulletSpeed: 853,
+                maxPenetration: 90,
+                ammoType: '.50 BMG',
+                desc: 'Pháo bắn tỉa hạng nặng di động, khắc tinh của xe bọc thép và drone trinh sát.',
+                presets: {
+                    muzzle: 'muzzle_brake',
+                    barrel: 'heavy_20',
+                    stock: 'fixed',
+                    magazine: 'std_10',
+                    optic: 'sniper_12x',
+                    ammo: 'fmj_ammo',
+                    foregrip: 'bipod'
+                }
+            }
+        };
+
+        const MOD_OPTIONS = {
+            muzzle: [
+                { id: 'none', name: 'Không đầu nòng', dmg: 0, ads: 0, recoil: 0, speed: 0, wt: 0 },
+                { id: 'suppressor', name: 'Bộ Giảm Âm (Suppressor)', dmg: -2, ads: -15, recoil: -5, speed: -10, wt: 0.3, desc: 'Triệt tiêu âm thanh, giảm vận tốc đạn.' },
+                { id: 'compensator', name: 'Hãm Giật Dọc (Compensator)', dmg: 0, ads: -5, recoil: -25, speed: 0, wt: 0.1, desc: 'Giảm đáng kể độ giật dọc khi sấy.' },
+                { id: 'muzzle_brake', name: 'Hãm Giật Ngang (Muzzle Brake)', dmg: 0, ads: -8, recoil: -15, speed: 5, wt: 0.15, desc: 'Cân bằng độ giật ngang và độ ổn định.' }
+            ],
+            barrel: [
+                { id: 'cqb_7', name: 'Nòng CQB ngắn 7-inch', dmg: -4, ads: 35, recoil: 15, speed: -40, wt: -0.4, desc: 'Tăng tốc độ ngắm, giảm tầm xa.' },
+                { id: 'militia_16', name: 'Nòng Chiến thuật 16-inch', dmg: 0, ads: 0, recoil: 0, speed: 0, wt: 0, desc: 'Nòng tiêu chuẩn cân bằng cao.' },
+                { id: 'heavy_20', name: 'Nòng Nặng Heavy 20-inch', dmg: 6, ads: -25, recoil: -20, speed: 45, wt: 0.7, desc: 'Tối ưu hóa sát thương, đường đạn căng.' }
+            ],
+            stock: [
+                { id: 'fixed', name: 'Báng Gỗ Cố Định Heavy', dmg: 0, ads: -15, recoil: -18, speed: 0, wt: 0.5 },
+                { id: 'collapsible', name: 'Báng Rút Tactical Poly', dmg: 0, ads: 12, recoil: -5, speed: 0, wt: 0.1 },
+                { id: 'skeleton', name: 'Báng Bộ Xương Siêu Nhẹ', dmg: 0, ads: 25, recoil: 10, speed: 0, wt: -0.3 }
+            ],
+            magazine: [
+                { id: 'std_10', name: 'Băng Thử Nghiệm 10 Viên', dmg: 0, ads: 15, recoil: 0, speed: 0, wt: -0.2 },
+                { id: 'std_30', name: 'Băng Đạn Tiêu Chuẩn 30 Viên', dmg: 0, ads: 0, recoil: 0, speed: 0, wt: 0 },
+                { id: 'ext_45', name: 'Băng Mở Rộng 45 Viên', dmg: 0, ads: -12, recoil: 5, speed: 0, wt: 0.4 },
+                { id: 'drum_75', name: 'Hộp Trống Drum 75 Viên', dmg: 0, ads: -30, recoil: 12, speed: 0, wt: 1.1 }
+            ],
+            optic: [
+                { id: 'iron', name: 'Thước Ngắm Cơ Bản (Iron)', dmg: 0, ads: 20, recoil: 0, speed: 0, wt: 0 },
+                { id: 'red_dot', name: 'Kính Holographic 1x', dmg: 0, ads: 5, recoil: 0, speed: 0, wt: 0.1 },
+                { id: 'prism_3x', name: 'Ống Ngắm Prism 3x Combat', dmg: 0, ads: -8, recoil: 0, speed: 0, wt: 0.25 },
+                { id: 'sniper_12x', name: 'Kính Cực Quang Sniper 12x', dmg: 0, ads: -35, recoil: 0, speed: 0, wt: 0.8 }
+            ],
+            foregrip: [
+                { id: 'none', name: 'Không Tay Cầm', dmg: 0, ads: 0, recoil: 0, speed: 0, wt: 0 },
+                { id: 'vertical', name: 'Tay Cầm Dọc Ergo Vertical', dmg: 0, ads: -8, recoil: -18, speed: 0, wt: 0.15 },
+                { id: 'angled', name: 'Tay Cầm Nghiêng Speed Angled', dmg: 0, ads: 15, recoil: -8, speed: 0, wt: 0.1 },
+                { id: 'bipod', name: 'Chân Chống Gác Thép (Bipod)', dmg: 0, ads: -25, recoil: -40, speed: 0, wt: 0.5 }
+            ],
+            ammo: [
+                { id: 'fmj_ammo', name: 'Đạn Phá Giáp Tiêu Chuẩn (FMJ)', dmg: 0, ads: 0, recoil: 0, speed: 0, wt: 0, penetration: 5 },
+                { id: 'ap_ammo', name: 'Đạn Lõi Tungsten Xuyên Cao (AP)', dmg: 4, ads: 0, recoil: 10, speed: 40, wt: 0, penetration: 25 },
+                { id: 'jhp_ammo', name: 'Đạn Biến Dạng Chống Sống (JHP)', dmg: 12, ads: 0, recoil: -5, speed: -20, wt: 0, penetration: -15 }
+            ]
+        };
+
+        // Simulated Network Lobby Initial Dataset
+        const LOBBY_PRESETS = {
+            id: '8JQ7K92A',
+            name: 'TITAN STRIKEFORCE Alpha',
+            players: [
+                { name: 'BaoAnh_CoreDev (Host)', rank: 'LVL 99', ping: '12ms', ready: true, status: 'HOST' },
+                { name: 'X-Slayer_AAA', rank: 'LVL 45', ping: '24ms', ready: true, status: 'MEMBER' },
+                { name: 'Tarkov_Enjoyer', rank: 'LVL 67', ping: '45ms', ready: false, status: 'MEMBER' },
+                { name: 'CyberSamurai_2077', rank: 'LVL 12', ping: '55ms', ready: false, status: 'MEMBER' }
+            ]
+        };
+
+        // App Central Controllers State
+        let currentWeaponId = 'm4';
+        let currentMods = { ...WEAPONS_DATA.m4.presets };
+        let simulatedLobby = { ...LOBBY_PRESETS };
+        let isLobbyJoined = false;
+        let isReady = false;
+        let trajectoryChartInstance = null;
+
+        // UI Bootstrapper
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            initWeaponSelector();
+            updateGunsmithUI();
+            initLobbyUI();
+            initDummyInteraction();
+            initBallisticsSimulator();
+            
+            // Console Init log
+            writeDebugLog('Init', 'Hệ thống giả lập Project Titan khởi động thành công.');
+            writeDebugLog('Unreal', 'Lumen & Nanite Pipeline được thiết lập tối đa.');
+            writeDebugLog('Network', 'Sẵn sàng kết nối máy chủ Dedicated.');
+
+            // Event Listeners
+            document.getElementById('btn-show-guide').addEventListener('click', () => {
+                document.getElementById('guide-modal').classList.remove('hidden');
+                document.getElementById('guide-modal').classList.add('flex');
+            });
+            document.getElementById('btn-close-guide').addEventListener('click', () => {
+                document.getElementById('guide-modal').classList.add('hidden');
+                document.getElementById('guide-modal').classList.remove('flex');
+            });
+        });
+
+        // Debug Console logger
+        function writeDebugLog(system, msg) {
+            const container = document.getElementById('debug-log-container');
+            const timeStr = new Date().toLocaleTimeString();
+            const logElement = document.createElement('div');
+            logElement.className = 'hover:bg-slate-800/40 p-0.5 rounded transition-colors';
+            
+            let systemColor = 'text-titan-cyan';
+            if (system === 'Error' || system === 'Danger') systemColor = 'text-titan-red';
+            if (system === 'Hit') systemColor = 'text-titan-orange';
+            if (system === 'Network') systemColor = 'text-titan-green';
+
+            logElement.innerHTML = `
+                <span class="text-slate-600">[${timeStr}]</span>
+                <span class="${systemColor} font-bold">[${system.toUpperCase()}]</span>
+                <span class="text-slate-300">${msg}</span>
+            `;
+            container.appendChild(logElement);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // Initialize Weapon Base Selector Buttons
+        function initWeaponSelector() {
+            const container = document.getElementById('weapon-platforms');
+            container.innerHTML = '';
+            
+            Object.keys(WEAPONS_DATA).forEach(key => {
+                const w = WEAPONS_DATA[key];
+                const btn = document.createElement('button');
+                btn.id = `btn-weapon-${key}`;
+                btn.className = `p-2.5 rounded border transition-all text-left flex flex-col justify-between ${
+                    key === currentWeaponId 
+                    ? 'bg-titan-cyan/10 border-titan-cyan text-titan-cyan' 
+                    : 'bg-black/40 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-white'
+                }`;
+                btn.innerHTML = `
+                    <span class="text-xs font-mono tracking-widest text-[10px] opacity-75">${w.class.toUpperCase()}</span>
+                    <span class="font-bold text-sm leading-tight block truncate">${w.name}</span>
+                `;
+                btn.addEventListener('click', () => selectWeaponPlatform(key));
+                container.appendChild(btn);
+            });
+        }
+
+        function selectWeaponPlatform(id) {
+            currentWeaponId = id;
+            currentMods = { ...WEAPONS_DATA[id].presets };
+            
+            // Re-render
+            initWeaponSelector();
+            updateGunsmithUI();
+            writeDebugLog('Gunsmith', `Đã chuyển đổi sang nền tảng vũ khí: ${WEAPONS_DATA[id].name}`);
+        }
+
+        // Compile attachment modding list and calculate current real-time stats
+        function updateGunsmithUI() {
+            const w = WEAPONS_DATA[currentWeaponId];
+            document.getElementById('weapon-class-badge').className = `text-xs font-mono px-2 py-0.5 rounded ${
+                w.class === 'Rifle' ? 'bg-blue-900/40 text-blue-300 border border-blue-700/50' :
+                w.class === 'SMG' ? 'bg-purple-900/40 text-purple-300 border border-purple-700/50' :
+                'bg-orange-900/40 text-orange-300 border border-orange-700/50'
+            }`;
+            document.getElementById('weapon-class-badge').innerText = w.class;
+
+            // Generate Attachment Slot controls
+            const slotsContainer = document.getElementById('gunsmith-slots');
+            slotsContainer.innerHTML = '';
+
+            const categories = [
+                { key: 'muzzle', name: 'ĐẦU NÒNG (MUZZLE)' },
+                { key: 'barrel', name: 'NÒNG SÚNG (BARREL)' },
+                { key: 'stock', name: 'BÁNG SÚNG (STOCK)' },
+                { key: 'magazine', name: 'BĂNG ĐẠN (MAGAZINE)' },
+                { key: 'optic', name: 'ỐNG NGẮM DỰ KIẾN (OPTIC)' },
+                { key: 'foregrip', name: 'TAY CẦM TRƯỚC (FOREGRIP)' },
+                { key: 'ammo', name: 'HỆ THỐNG LOẠI ĐẠN (AMMUNITION)' }
+            ];
+
+            categories.forEach(cat => {
+                const activeId = currentMods[cat.key] || 'none';
+                const options = MOD_OPTIONS[cat.key];
+                
+                const modGroup = document.createElement('div');
+                modGroup.className = 'bg-black/30 p-2.5 rounded border border-slate-900 flex flex-col md:flex-row md:items-center justify-between gap-2';
+                
+                let optionsHtml = '';
+                options.forEach(opt => {
+                    optionsHtml += `<option value="${opt.id}" ${opt.id === activeId ? 'selected' : ''}>${opt.name}</option>`;
+                });
+
+                modGroup.innerHTML = `
+                    <div class="md:w-1/3">
+                        <span class="text-[10px] font-mono text-slate-500 block">${cat.name}</span>
+                        <span id="label-active-${cat.key}" class="text-xs font-bold text-slate-200">
+                            ${options.find(o => o.id === activeId)?.name || 'Chưa lắp'}
+                        </span>
+                    </div>
+                    <select id="select-mod-${cat.key}" class="bg-darkPanel/80 border border-slate-800 text-xs text-titan-cyan rounded px-2 py-1 md:w-2/3 focus:outline-none focus:border-titan-cyan">
+                        ${optionsHtml}
+                    </select>
+                `;
+
+                // Add selection listener
+                const selectElement = modGroup.querySelector('select');
+                selectElement.addEventListener('change', (e) => {
+                    currentMods[cat.key] = e.target.value;
+                    updateGunsmithUI();
+                    writeDebugLog('Gunsmith', `Gắn phụ kiện: ${options.find(o => o.id === e.target.value).name}`);
+                });
+
+                slotsContainer.appendChild(modGroup);
+            });
+
+            // Calculate Dynamic Attributes
+            const finalStats = calculateWeaponStats();
+            renderWeaponGauges(finalStats);
+            renderWeaponSVG(finalStats);
+            generateShareCode();
+            runBallisticSimulation(); // Redraw simulation trajectory line on mod changes
+        }
+
+        // Logic calculating real attributes based on default weapon combined with attachments
+        function calculateWeaponStats() {
+            const w = WEAPONS_DATA[currentWeaponId];
+            
+            // Base specs loaded from the platform
+            let damage = w.baseDamage;
+            let adsSpeed = 300; // ms base
+            let recoil = 50; // out of 100 base index
+            let weight = w.weight;
+            let bulletSpeed = w.bulletSpeed;
+            let penetration = w.maxPenetration;
+
+            // Iterate through every active mod and apply offsets
+            Object.keys(currentMods).forEach(cat => {
+                const activeId = currentMods[cat];
+                const opt = MOD_OPTIONS[cat]?.find(o => o.id === activeId);
+                if (opt) {
+                    damage += (opt.dmg || 0);
+                    adsSpeed -= (opt.ads || 0); // Positive modifier reduces ADS time (good!)
+                    recoil += (opt.recoil || 0);
+                    weight += (opt.wt || 0);
+                    bulletSpeed += (opt.speed || 0);
+                    if (opt.penetration) {
+                        penetration += opt.penetration;
+                    }
+                }
+            });
+
+            // Clamping safe bounds
+            damage = Math.max(10, damage);
+            adsSpeed = Math.max(80, Math.min(600, adsSpeed));
+            recoil = Math.max(5, Math.min(95, recoil));
+            weight = Math.max(1.5, Math.min(20, weight));
+            bulletSpeed = Math.max(200, Math.min(1800, bulletSpeed));
+            penetration = Math.max(5, Math.min(120, penetration));
+
+            // Secondary calculated stats derived from primary ones
+            const mobility = Math.max(30, 100 - (weight * 5));
+            const fireRate = w.fireRate; // Fixed weapon platform cyclic rates
+
+            return {
+                name: w.name,
+                class: w.class,
+                ammoType: w.ammoType,
+                damage,
+                adsSpeed,
+                recoil,
+                weight,
+                bulletSpeed,
+                penetration,
+                mobility,
+                fireRate
+            };
+        }
+
+        // Render dynamic SVG on-the-fly to show modded weapon schema
+        function renderWeaponSVG(stats) {
+            const gunAssembly = document.getElementById('svg-gun-assembly');
+            gunAssembly.innerHTML = '';
+
+            let color = '#00f0ff'; // Cyan for standard
+            if (currentWeaponId === 'vector') color = '#a100ff'; // Purple
+            if (currentWeaponId === 'barrett') color = '#ff6c00'; // Orange
+
+            // Visual elements depending on current active mods
+            const activeBarrel = currentMods.barrel;
+            const activeStock = currentMods.stock;
+            const activeOptic = currentMods.optic;
+            const activeMuzzle = currentMods.muzzle;
+            const activeForegrip = currentMods.foregrip;
+            const activeMag = currentMods.magazine;
+
+            let barrelLength = 100;
+            if (activeBarrel === 'cqb_7') barrelLength = 60;
+            if (activeBarrel === 'heavy_20') barrelLength = 140;
+
+            // Render Receiver (Base Engine Frame)
+            let receiverHTML = `<rect x="120" y="40" width="100" height="30" fill="#1e293b" stroke="${color}" stroke-width="2" rx="2"></rect>`;
+            receiverHTML += `<rect x="140" y="70" width="25" height="35" fill="#0f172a" stroke="${color}" stroke-width="1.5" transform="skewX(-15)"></rect>`; // Grip
+
+            // Render Stock
+            let stockHTML = '';
+            if (activeStock === 'fixed') {
+                stockHTML = `<path d="M 120,40 L 40,30 L 40,85 L 75,80 L 120,65 Z" fill="#475569" stroke="${color}" stroke-width="1.5"></path>`;
+            } else if (activeStock === 'collapsible') {
+                stockHTML = `<rect x="70" y="43" width="50" height="12" fill="#334155" stroke="${color}" stroke-width="1.5"></rect>
+                             <rect x="40" y="40" width="30" height="30" fill="#0f172a" stroke="${color}" stroke-width="1.5"></rect>`;
+            } else { // skeleton
+                stockHTML = `<line x1="120" y1="42" x2="50" y2="35" stroke="${color}" stroke-width="3"></line>
+                             <line x1="120" y1="65" x2="50" y2="75" stroke="${color}" stroke-width="2"></line>
+                             <line x1="50" y1="35" x2="50" y2="75" stroke="${color}" stroke-width="4"></line>`;
+            }
+
+            // Render Barrel
+            let barrelHTML = `<rect x="220" y="47" width="${barrelLength}" height="10" fill="#334155" stroke="${color}" stroke-width="1.5"></rect>`;
+            
+            // Render Handguard casing
+            let handguardWidth = Math.min(barrelLength - 10, 80);
+            barrelHTML += `<rect x="220" y="43" width="${handguardWidth}" height="18" fill="#1e293b" stroke="${color}" stroke-width="1" rx="1"></rect>`;
+
+            // Render Muzzle Attachment
+            let muzzleHTML = '';
+            if (activeMuzzle === 'suppressor') {
+                muzzleHTML = `<rect x="${220 + barrelLength}" y="42" width="35" height="20" fill="#020617" stroke="#10b981" stroke-width="1.5" rx="2"></rect>`;
+            } else if (activeMuzzle === 'compensator' || activeMuzzle === 'muzzle_brake') {
+                muzzleHTML = `<rect x="${220 + barrelLength}" y="45" width="15" height="14" fill="#020617" stroke="${color}" stroke-width="1.5"></rect>
+                              <line x1="${225 + barrelLength}" y1="43" x2="${225 + barrelLength}" y2="61" stroke="${color}" stroke-width="1.5"></line>`;
+            }
+
+            // Render Magazine
+            let magazineHTML = '';
+            let magX = 180;
+            if (activeMag === 'std_10') {
+                magazineHTML = `<rect x="${magX}" y="70" width="18" height="20" fill="#0f172a" stroke="${color}" stroke-width="1.5" transform="rotate(-10, ${magX}, 70)"></rect>`;
+            } else if (activeMag === 'std_30') {
+                magazineHTML = `<rect x="${magX}" y="70" width="22" height="40" fill="#0f172a" stroke="${color}" stroke-width="1.5" transform="rotate(-12, ${magX}, 70)" rx="1"></rect>`;
+            } else if (activeMag === 'ext_45') {
+                magazineHTML = `<path d="M ${magX},70 L ${magX + 22},70 L ${magX + 10},125 L ${magX - 12},125 Z" fill="#0f172a" stroke="${color}" stroke-width="1.5"></path>`;
+            } else { // Drum
+                magazineHTML = `<circle cx="${magX + 10}" cy="90" r="22" fill="#0f172a" stroke="${color}" stroke-width="1.5"></circle>
+                                <rect x="${magX}" y="70" width="20" height="15" fill="#334155" stroke="${color}" stroke-width="1.5"></rect>`;
+            }
+
+            // Render Optic
+            let opticHTML = '';
+            if (activeOptic === 'red_dot') {
+                opticHTML = `<rect x="145" y="28" width="30" height="12" fill="#0f172a" stroke="${color}" stroke-width="1.5" rx="1"></rect>
+                             <circle cx="160" cy="34" r="3" fill="#ef4444" opacity="0.8"></circle>`;
+            } else if (activeOptic === 'prism_3x') {
+                opticHTML = `<rect x="140" y="24" width="45" height="16" fill="#0f172a" stroke="${color}" stroke-width="1.5" rx="1"></rect>
+                             <line x1="140" y1="32" x2="185" y2="32" stroke="${color}" stroke-width="1"></line>`;
+            } else if (activeOptic === 'sniper_12x') {
+                opticHTML = `<path d="M 130,22 L 195,22 L 185,34 L 125,34 Z" fill="#0f172a" stroke="${color}" stroke-width="1.5"></path>
+                             <rect x="145" y="34" width="25" height="6" fill="#334155" stroke="${color}" stroke-width="1"></rect>`;
+            } else { // Iron standard sights
+                opticHTML = `<line x1="130" y1="35" x2="130" y2="40" stroke="${color}" stroke-width="2"></line>
+                             <line x1="215" y1="35" x2="215" y2="40" stroke="${color}" stroke-width="2"></line>`;
+            }
+
+            // Render Foregrip
+            let gripHTML = '';
+            let gripX = 240;
+            if (activeForegrip === 'vertical') {
+                gripHTML = `<rect x="${gripX}" y="61" width="14" height="30" fill="#0f172a" stroke="${color}" stroke-width="1.5" rx="1"></rect>`;
+            } else if (activeForegrip === 'angled') {
+                gripHTML = `<path d="M ${gripX},61 L ${gripX + 35},61 L ${gripX + 20},80 L ${gripX},61 Z" fill="#0f172a" stroke="${color}" stroke-width="1.5"></path>`;
+            } else if (activeForegrip === 'bipod') {
+                gripHTML = `<line x1="${gripX}" y1="61" x2="${gripX - 20}" y2="105" stroke="${color}" stroke-width="2"></line>
+                             <line x1="${gripX + 10}" y1="61" x2="${gripX + 30}" y2="105" stroke="${color}" stroke-width="2"></line>`;
+            }
+
+            // Combine Assembly
+            gunAssembly.innerHTML = stockHTML + barrelHTML + muzzleHTML + magazineHTML + gripHTML + receiverHTML + opticHTML;
+            
+            // Render text dimensions overlay
+            document.getElementById('svg-dimension').innerText = `L: ${(540 + barrelLength)}mm`;
+            document.getElementById('svg-weapon-code').innerText = `SPEC-CODE: PT-${currentWeaponId.toUpperCase()}-${activeMag.toUpperCase()}`;
+        }
+
+        // Render Gauges Attributes UI
+        function renderWeaponGauges(stats) {
+            const container = document.getElementById('weapon-attributes');
+            container.innerHTML = '';
+
+            const attributes = [
+                { key: 'damage', name: 'SÁT THƯƠNG (DMG)', max: 150, unit: ' HP', color: 'bg-titan-red' },
+                { key: 'fireRate', name: 'TỐC ĐỘ BẮN (ROF)', max: 1200, unit: ' RPM', color: 'bg-titan-orange' },
+                { key: 'adsSpeed', name: 'ADS TARGET SPEED', max: 600, unit: ' ms', color: 'bg-titan-cyan', invert: true }, // Lower is faster
+                { key: 'recoil', name: 'ĐỘ GIẬT (RECOIL)', max: 100, unit: '%', color: 'bg-titan-purple', invert: true }, // Lower is tighter recoil control
+                { key: 'bulletSpeed', name: 'MÚS VẬN TỐC (VEL)', max: 1500, unit: ' m/s', color: 'bg-titan-green' },
+                { key: 'penetration', name: 'XUYÊN GIÁP (PEN)', max: 100, unit: ' mm', color: 'bg-titan-gold' }
+            ];
+
+            attributes.forEach(attr => {
+                const val = stats[attr.key];
+                
+                // Calculate percentage for gauge bar filled area
+                let pct = (val / attr.max) * 100;
+                if (attr.invert) {
+                    pct = 100 - pct; // Invert bars for recoil and ADS so longer is "better"
+                }
+                pct = Math.min(100, Math.max(5, pct));
+
+                const statDiv = document.createElement('div');
+                statDiv.className = 'font-mono text-xs';
+                statDiv.innerHTML = `
+                    <div class="flex justify-between text-[11px] mb-1">
+                        <span class="text-slate-400 font-bold">${attr.name}</span>
+                        <span class="text-white font-bold">${val}${attr.unit}</span>
+                    </div>
+                    <div class="w-full bg-slate-950 h-2 rounded overflow-hidden border border-slate-900/40">
+                        <div class="${attr.color} h-full transition-all duration-300" style="width: ${pct}%"></div>
+                    </div>
+                `;
+                container.appendChild(statDiv);
+            });
+        }
+
+        // Generate sharing presets build code strings
+        function generateShareCode() {
+            const parts = [
+                'PT',
+                currentWeaponId.substring(0, 3).toUpperCase(),
+                currentMods.muzzle.substring(0, 4).toUpperCase(),
+                currentMods.barrel.substring(0, 4).toUpperCase(),
+                currentMods.stock.substring(0, 4).toUpperCase(),
+                currentMods.magazine.substring(0, 4).toUpperCase(),
+                currentMods.optic.substring(0, 4).toUpperCase(),
+                currentMods.foregrip.substring(0, 4).toUpperCase(),
+                currentMods.ammo.substring(0, 4).toUpperCase()
+            ];
+            const buildCode = parts.join('-');
+            document.getElementById('build-code-input').value = buildCode;
+
+            // Simple copy-to-clipboard system trigger
+            document.getElementById('btn-copy-build').onclick = () => {
+                document.getElementById('build-code-input').select();
+                document.execCommand('copy');
+                writeDebugLog('System', `Đã sao chép mã cấu hình súng: ${buildCode}`);
+            };
+        }
+
+        // Body Target Interaction (GDD Bio-compartment hit system)
+        function initDummyInteraction() {
+            const svg = document.getElementById('body-dummy-svg');
+            const parts = svg.querySelectorAll('.dummy-part');
+            
+            parts.forEach(part => {
+                part.addEventListener('click', (e) => {
+                    const partName = e.currentTarget.getAttribute('data-part');
+                    simulateDummyHit(partName);
+                });
+            });
+
+            document.getElementById('btn-clear-damage').addEventListener('click', () => {
+                document.getElementById('last-hit-part').innerText = 'CHƯA KHAI HỎA';
+                document.getElementById('last-hit-dmg').innerText = '0 HP';
+                document.getElementById('last-hit-armor').innerText = 'N/A';
+                document.getElementById('last-hit-debuff').innerText = 'Sẵn sàng nhận dữ liệu thử nghiệm tác chiến từ nòng súng.';
+                
+                parts.forEach(p => {
+                    p.setAttribute('fill', '#1e293b');
+                });
+                writeDebugLog('Combat', 'Đặt lại toàn bộ chỉ số sát thương bia tập bắn.');
+            });
+        }
+
+        // Bullet hit calculation based on compartments
+        function simulateDummyHit(compartment) {
+            const stats = calculateWeaponStats();
+            
+            let partTitle = '';
+            let multiplier = 1.0;
+            let debuff = '';
+
+            switch (compartment) {
+                case 'head':
+                    partTitle = '🎯 ĐẦU (HEADSHOT)';
+                    multiplier = 3.5;
+                    debuff = 'KẾT LIỄU NGAY LẬP TỨC. Triệt tiêu hoạt động của mục tiêu.';
+                    break;
+                case 'neck':
+                    partTitle = '🩸 CỔ (NECK CUT)';
+                    multiplier = 2.0;
+                    debuff = 'CHẢY MÁU CẤP ĐỘ III. Sát thương liên tục giảm sinh lực.';
+                    break;
+                case 'chest':
+                    partTitle = '🛡 NGỰC (THORAX)';
+                    multiplier = 1.0;
+                    debuff = 'Suy giảm Stamina toàn trạng. Mục tiêu bị choáng nhẹ.';
+                    break;
+                case 'stomach':
+                    partTitle = '🤢 BỤNG (ABDOMEN)';
+                    multiplier = 0.95;
+                    debuff = 'Mục tiêu mất khả năng Sprint tạm thời.';
+                    break;
+                case 'leftArm':
+                case 'rightArm':
+                    partTitle = '💪 CÁNH TAY (EXTREMITIES)';
+                    multiplier = 0.75;
+                    debuff = 'Rung lắc nòng cực mạnh (Kém ổn định ngắm ngắm súng).';
+                    break;
+                case 'leftLeg':
+                case 'rightLeg':
+                    partTitle = '🦵 ĐÙI/CHÂN (LOCO)';
+                    multiplier = 0.70;
+                    debuff = 'Gãy xương. Giảm tốc độ di chuyển đi bộ xuống 50%.';
+                    break;
+                default:
+                    partTitle = 'VÙNG KHÁC';
+                    multiplier = 0.5;
+            }
+
+            const rawDmg = Math.round(stats.damage * multiplier);
+            
+            // Armor penetration calculation
+            const penVal = stats.penetration;
+            let penText = 'XUYÊN HOÀN TOÀN';
+            let armorColor = 'text-titan-green';
+            if (penVal < 20) {
+                penText = 'BỊ CẢN PHẦN LỚN (GIÁP CẤP III+)';
+                armorColor = 'text-titan-red';
+            } else if (penVal < 45) {
+                penText = 'XUYÊN TRUNG BÌNH';
+                armorColor = 'text-titan-orange';
+            }
+
+            // Update DOM text
+            document.getElementById('last-hit-part').innerText = partTitle;
+            document.getElementById('last-hit-dmg').innerText = `${rawDmg} HP`;
+            document.getElementById('last-hit-armor').className = `text-sm font-bold ${armorColor}`;
+            document.getElementById('last-hit-armor').innerText = `${penText} (Lực cản: ${penVal}mm AP)`;
+            document.getElementById('last-hit-debuff').innerText = debuff;
+
+            // Highlight body part SVG
+            const svg = document.getElementById('body-dummy-svg');
+            const targetEl = svg.querySelector(`[data-part="${compartment}"]`);
+            if (targetEl) {
+                targetEl.setAttribute('fill', '#ef4444');
+                setTimeout(() => {
+                    targetEl.setAttribute('fill', '#991b1b'); // Dark red permanent damage display
+                }, 150);
+            }
+
+            writeDebugLog('Hit', `Viên đạn găm trúng [${partTitle}] gây ${rawDmg} HP sát thương thực tế.`);
+        }
+
+        // Advanced Physical Ballistics Chart Engine
+        function initBallisticsSimulator() {
+            // Sliders listeners
+            document.getElementById('slider-wind').addEventListener('input', (e) => {
+                const wind = parseInt(e.target.value);
+                const dir = wind >= 0 ? '→' : '←';
+                document.getElementById('val-wind').innerText = `${wind} m/s (${dir})`;
+                runBallisticSimulation();
+            });
+
+            document.getElementById('slider-distance').addEventListener('input', (e) => {
+                document.getElementById('val-distance').innerText = `${e.target.value}m`;
+                runBallisticSimulation();
+            });
+
+            document.getElementById('slider-gravity').addEventListener('input', (e) => {
+                document.getElementById('val-gravity').innerText = `${e.target.value} G`;
+                runBallisticSimulation();
+            });
+
+            // Fire Single/Burst Events
+            document.getElementById('btn-fire-single').addEventListener('click', () => {
+                triggerWeaponMuzzleFlash();
+                const points = runBallisticSimulation();
+                
+                // Play sound simulation context (We avoid alert and use nice visual feedbacks)
+                writeDebugLog('Weapon', `BẮN ĐƠN: Đã kích nổ 1 đầu đạn cỡ ${calculateWeaponStats().ammoType}. Sức cản môi trường được tính toán.`);
+                
+                // Randomly hit standard target
+                const parts = ['head', 'chest', 'stomach', 'leftLeg', 'rightLeg', 'leftArm'];
+                const randomPart = parts[Math.floor(Math.random() * parts.length)];
+                simulateDummyHit(randomPart);
+            });
+
+            document.getElementById('btn-fire-burst').addEventListener('click', () => {
+                triggerWeaponMuzzleFlash();
+                writeDebugLog('Weapon', `BẮN BURST LOẠT 3 VIÊN (Server Authorized Recoil Applied)`);
+                
+                let count = 0;
+                const interval = setInterval(() => {
+                    if (count >= 3) {
+                        clearInterval(interval);
+                        return;
+                    }
+                    const parts = ['chest', 'stomach', 'neck', 'leftArm'];
+                    simulateDummyHit(parts[Math.floor(Math.random() * parts.length)]);
+                    count++;
+                }, 100);
+            });
+        }
+
+        // Muzzle flash visualization inside visual container
+        function triggerWeaponMuzzleFlash() {
+            const svg = document.getElementById('gunsmith-svg');
+            svg.classList.add('scale-95', 'brightness-200');
+            setTimeout(() => {
+                svg.classList.remove('scale-95', 'brightness-200');
+            }, 80);
+        }
+
+        // Complex physical projectile trajectory math calculation solver
+        function runBallisticSimulation() {
+            const stats = calculateWeaponStats();
+            
+            // Physics inputs
+            const v0 = stats.bulletSpeed; // Initial velocity (m/s)
+            const targetDist = parseInt(document.getElementById('slider-distance').value); // target distance (m)
+            const wind = parseInt(document.getElementById('slider-wind').value); // Wind speed (m/s)
+            const gravity = parseFloat(document.getElementById('slider-gravity').value) * 9.81; // standard gravity scale
+            
+            const pointsCount = 40;
+            const deltaX = targetDist / pointsCount;
+            
+            let dataPoints = [];
+            let labels = [];
+
+            // Simple aerodynamic drag index solver
+            let cD = 0.295; // Bullet drag coefficient (5.56 standard)
+            if (stats.class === 'SMG') cD = 0.45;
+            if (stats.class === 'Sniper') cD = 0.22; // Low drag high coefficient
+
+            let currentVelocity = v0;
+            let currentY = 0; // Altitude drop
+            let currentZ = 0; // Wind drift drift horizontal
+            let totalTime = 0;
+
+            for (let i = 0; i <= pointsCount; i++) {
+                const x = i * deltaX; // Horizontal displacement
+                
+                if (i > 0) {
+                    const dt = deltaX / currentVelocity; // Time taken to cover segment
+                    totalTime += dt;
+                    
+                    // Air density drag factor approximation
+                    const dragAcc = -0.5 * 1.2 * cD * currentVelocity * currentVelocity * 0.0001; // Scale factor
+                    currentVelocity += dragAcc * dt;
+                    
+                    // Gravity vertical drop
+                    currentY -= 0.5 * gravity * dt * dt + (gravity * totalTime * dt); 
+                    
+                    // Wind drift
+                    currentZ += 0.5 * wind * dt * dt + (wind * totalTime * dt);
+                }
+
+                dataPoints.push({ x: x, y: currentY });
+                labels.push(`${Math.round(x)}m`);
+            }
+
+            // Update stats displays
+            document.getElementById('sim-bullet-speed').innerText = `${Math.round(currentVelocity)} m/s`;
+            document.getElementById('sim-bullet-drop').innerText = `${Math.abs(currentY).toFixed(2)} m`;
+            document.getElementById('sim-wind-drift').innerText = `${Math.abs(currentZ).toFixed(2)} m (${wind >= 0 ? 'Phải' : 'Trái'})`;
+            document.getElementById('sim-travel-time').innerText = `${totalTime.toFixed(3)} s`;
+
+            renderBallisticsChart(labels, dataPoints.map(p => p.y));
+            return dataPoints;
+        }
+
+        // Render simulated trajectory to Chart.js context
+        function renderBallisticsChart(labels, dataY) {
+            const ctx = document.getElementById('ballisticsChart').getContext('2d');
+            
+            if (trajectoryChartInstance) {
+                trajectoryChartInstance.destroy();
+            }
+
+            let strokeColor = '#00f0ff';
+            if (currentWeaponId === 'vector') strokeColor = '#a100ff';
+            if (currentWeaponId === 'barrett') strokeColor = '#ff6c00';
+
+            trajectoryChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Quỹ đạo đường đạn (Y-axis: Drop in meters)',
+                        data: dataY,
+                        borderColor: strokeColor,
+                        borderWidth: 2,
+                        fill: false,
+                        tension: 0.2,
+                        pointRadius: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(30, 41, 59, 0.3)' },
+                            ticks: { color: '#64748b', font: { size: 9, family: 'monospace' } }
+                        },
+                        y: {
+                            grid: { color: 'rgba(30, 41, 59, 0.3)' },
+                            ticks: { color: '#64748b', font: { size: 9, family: 'monospace' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Multiplayer Tactical Lobby simulation
+        function initLobbyUI() {
+            // Set Dynamic Initial Room Lobby HUD ID
+            document.getElementById('hud-lobby-id').innerText = simulatedLobby.id;
+
+            // Trigger create room action
+            document.getElementById('btn-create-lobby').addEventListener('click', () => {
+                const name = document.getElementById('lobby-name-input').value.trim();
+                if (!name) return;
+
+                simulatedLobby.name = name;
+                simulatedLobby.id = Math.random().toString(36).substring(2, 10).toUpperCase();
+                isLobbyJoined = true;
+                
+                document.getElementById('hud-lobby-id').innerText = simulatedLobby.id;
+                document.getElementById('lobby-active-id').innerText = simulatedLobby.id;
+                
+                // Show synced lobby
+                document.getElementById('lobby-creation-panel').classList.add('hidden');
+                document.getElementById('active-lobby-panel').classList.remove('hidden');
+
+                // Render dynamic QR code for seamless invites
+                const qrContainer = document.getElementById('lobby-qrcode');
+                qrContainer.innerHTML = '';
+                new QRCode(qrContainer, {
+                    text: `projecttitan://join/${simulatedLobby.id}`,
+                    width: 112,
+                    height: 112,
+                    colorDark: '#080c14',
+                    colorLight: '#ffffff'
+                });
+
+                writeDebugLog('Network', `Phòng chờ [${simulatedLobby.name}] được khởi tạo trên cụm máy chủ ASIA-EAST.`);
+                renderLobbyPlayers();
+            });
+
+            // Action ready triggers
+            document.getElementById('btn-toggle-ready').addEventListener('click', (e) => {
+                isReady = !isReady;
+                e.target.innerText = isReady ? 'HỦY SẴN SÀNG' : 'SẴN SÀNG';
+                e.target.className = isReady 
+                    ? 'bg-titan-red hover:bg-titan-red/80 text-white font-bold py-2 rounded text-xs tracking-wider transition'
+                    : 'bg-titan-green hover:bg-titan-green/80 text-black font-bold py-2 rounded text-xs tracking-wider transition';
+                
+                simulatedLobby.players[0].ready = isReady;
+                renderLobbyPlayers();
+                
+                writeDebugLog('Network', `Bạn đang ở trạng thái: [${isReady ? 'SẴN SÀNG KHAI CHIẾN' : 'CHỜ ĐỒNG ĐỘI'}]`);
+            });
+
+            // Leave lobby
+            document.getElementById('btn-leave-lobby').addEventListener('click', () => {
+                isLobbyJoined = false;
+                document.getElementById('lobby-creation-panel').classList.remove('hidden');
+                document.getElementById('active-lobby-panel').classList.add('hidden');
+                writeDebugLog('Network', 'Đã ngắt kết nối phòng chờ chiến thuật.');
+            });
+
+            // Quick auto-join sample preset room
+            document.getElementById('btn-join-preset').addEventListener('click', () => {
+                document.getElementById('lobby-creation-panel').classList.add('hidden');
+                document.getElementById('active-lobby-panel').classList.remove('hidden');
+                
+                simulatedLobby = { ...LOBBY_PRESETS };
+                document.getElementById('hud-lobby-id').innerText = simulatedLobby.id;
+                document.getElementById('lobby-active-id').innerText = simulatedLobby.id;
+
+                const qrContainer = document.getElementById('lobby-qrcode');
+                qrContainer.innerHTML = '';
+                new QRCode(qrContainer, {
+                    text: `projecttitan://join/${simulatedLobby.id}`,
+                    width: 112,
+                    height: 112,
+                    colorDark: '#080c14',
+                    colorLight: '#ffffff'
+                });
+
+                renderLobbyPlayers();
+                writeDebugLog('Network', `Đã tham gia phòng chờ chiến thuật của: ${simulatedLobby.name}`);
+            });
+        }
+
+        // Render players array dynamically inside lobby card
+        function renderLobbyPlayers() {
+            const container = document.getElementById('lobby-player-list');
+            container.innerHTML = '';
+
+            simulatedLobby.players.forEach((p, idx) => {
+                const playerRow = document.createElement('div');
+                playerRow.className = 'flex items-center justify-between bg-black/40 p-2 rounded border border-slate-900/60 text-[11px] font-mono';
+                
+                const indicatorColor = p.ready ? 'bg-titan-green' : 'bg-titan-red';
+                const connectionPing = idx === 0 ? '12ms' : `${20 + Math.floor(Math.random() * 40)}ms`;
+
+                playerRow.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <span class="w-1.5 h-1.5 rounded-full ${indicatorColor} animate-pulse"></span>
+                        <div>
+                            <span class="text-white font-bold block leading-tight">${p.name}</span>
+                            <span class="text-[9px] text-slate-500">${p.rank} // Status: ${p.status}</span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-titan-cyan block">${connectionPing}</span>
+                        <span class="text-[9px] text-slate-500">${p.ready ? 'READY' : 'WAITING'}</span>
+                    </div>
+                `;
+                container.appendChild(playerRow);
+            });
+        }
+    </script>
+</body>
+</html>

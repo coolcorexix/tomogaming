@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
   <title>tomogaming — a games portal</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=64 height=64 rx=14 fill=%22%237c3aed%22/><text x=50%25 y=58%25 font-size=34 text-anchor=middle fill=%22white%22 font-family=sans-serif>🎮</text></svg>" />
   <style>
@@ -18,201 +18,104 @@
     }
 
     html, body {
+      height: 100%;
+      overflow: hidden;
       background: var(--bg);
       color: var(--text);
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      min-height: 100%;
+      touch-action: none;
     }
 
-    body {
-      background-image:
-        radial-gradient(circle at 15% 10%, rgba(167, 139, 250, 0.18), transparent 40%),
-        radial-gradient(circle at 85% 30%, rgba(56, 189, 248, 0.14), transparent 40%);
-    }
-
-    header {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 56px 24px 32px;
-      text-align: center;
-    }
-
-    .logo {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      text-transform: uppercase;
-      margin-bottom: 18px;
-    }
-
-    .logo-mark {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background: linear-gradient(135deg, #a78bfa, #38bdf8);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 15px;
-    }
-
-    h1 {
-      font-size: clamp(32px, 6vw, 52px);
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      line-height: 1.1;
-    }
-
-    h1 span {
-      background: linear-gradient(90deg, #a78bfa, #38bdf8, #4ade80);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-
-    header p {
-      margin-top: 14px;
-      color: var(--muted);
-      font-size: 17px;
-      max-width: 520px;
-      margin-left: auto;
-      margin-right: auto;
-    }
-
-    main {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 0 24px 80px;
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 22px;
-    }
-
-    @media (min-width: 680px) {
-      .grid { grid-template-columns: 1fr 1fr; }
-    }
-
-    .card {
+    #app {
       position: relative;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 26px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      overflow: hidden;
-      transition: transform 0.2s ease, border-color 0.2s ease;
-      text-decoration: none;
-      color: inherit;
+      width: 100vw;
+      height: 100dvh;
     }
 
-    .card:hover {
-      transform: translateY(-4px);
-      border-color: var(--card-accent, var(--accent));
+    #hub {
+      display: block;
+      width: 100%;
+      height: 100%;
     }
 
-    .card::before {
-      content: "";
+    #title-pill {
       position: absolute;
-      inset: 0;
-      background: radial-gradient(circle at 100% 0%, var(--card-accent, var(--accent)), transparent 55%);
-      opacity: 0.12;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(22, 18, 43, 0.55);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(6px);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.03em;
+      user-select: none;
       pointer-events: none;
     }
 
-    .card-icon {
-      width: 52px;
-      height: 52px;
-      border-radius: 14px;
+    #hint {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: var(--muted);
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      user-select: none;
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+    }
+
+    #hint.hidden { opacity: 0; }
+
+    #touch-controls {
+      position: absolute;
+      bottom: 24px;
+      left: 0;
+      right: 0;
+      display: none;
+      justify-content: space-between;
+      padding: 0 24px;
+      pointer-events: none;
+    }
+
+    #touch-controls.visible { display: flex; }
+
+    .touch-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: rgba(22, 18, 43, 0.6);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 22px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 26px;
-      background: var(--card-accent, var(--accent));
-      box-shadow: 0 8px 24px -8px var(--card-accent, var(--accent));
+      pointer-events: auto;
+      user-select: none;
     }
 
-    .card h2 {
-      font-size: 20px;
-      font-weight: 700;
-    }
-
-    .card p {
-      color: var(--muted);
-      font-size: 14.5px;
-      line-height: 1.5;
-      flex: 1;
-    }
-
-    .tags {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .tag {
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-      color: var(--card-accent, var(--accent));
-      background: color-mix(in srgb, var(--card-accent, var(--accent)) 16%, transparent);
-      padding: 4px 10px;
-      border-radius: 999px;
-    }
-
-    .card-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-top: 4px;
-    }
-
-    .play {
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--text);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .credit {
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    footer {
-      text-align: center;
-      padding: 20px 24px 60px;
-      color: var(--muted);
-      font-size: 13px;
-    }
+    .touch-side { display: flex; gap: 12px; }
   </style>
 </head>
 <body>
-  <header>
-    <div class="logo">
-      <span class="logo-mark">🎮</span>
-      tomogaming
+  <div id="app">
+    <canvas id="hub"></canvas>
+    <div id="title-pill">🎮 tomogaming</div>
+    <div id="hint">← → move · enter to play</div>
+    <div id="touch-controls">
+      <div class="touch-side">
+        <div class="touch-btn" id="btn-left">←</div>
+        <div class="touch-btn" id="btn-right">→</div>
+      </div>
+      <div class="touch-btn" id="btn-enter">⏎</div>
     </div>
-    <h1>Games made by <span>Totomo</span> students</h1>
-    <p>A small portal for the games coming out of Totomo Academy — pick one and play.</p>
-  </header>
-
-  <main>
-    <div class="grid" id="game-grid"></div>
-  </main>
-
-  <footer>tomogaming — built with Totomo Academy</footer>
+  </div>
 
   <script>
     const games = [
@@ -220,49 +123,312 @@
         title: 'Totomo Mario',
         icon: '🍄',
         accent: '#ff5a5f',
-        tags: ['Platformer', 'Multiplayer'],
-        description: 'Jump around, dodge obstacles, and race to collect coins in a shared world — everyone playing sees each other live.',
+        description: 'Jump, dodge obstacles, collect coins with others live.',
         url: 'https://totomo-mario.vercel.app',
         external: true,
-        credit: null,
       },
       {
         title: 'Project Titan',
         icon: '🎯',
         accent: '#00c8ff',
-        tags: ['Simulation', 'Gunsmith'],
-        description: 'A tactical gunsmith and ballistics lab — mod weapons in real time and simulate bullet drop and wind drift.',
+        description: 'Gunsmith & ballistics lab, by a Totomo student.',
         url: 'games/project-titan.html',
         external: false,
-        credit: 'by a Totomo student',
       },
     ];
 
-    const grid = document.getElementById('game-grid');
+    const canvas = document.getElementById('hub');
+    const ctx = canvas.getContext('2d');
+    const hintEl = document.getElementById('hint');
+    const touchControls = document.getElementById('touch-controls');
 
-    for (const game of games) {
-      const card = document.createElement('a');
-      card.className = 'card';
-      card.href = game.url;
-      card.style.setProperty('--card-accent', game.accent);
-      if (game.external) {
-        card.target = '_blank';
-        card.rel = 'noopener noreferrer';
-      }
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let groundY = 0;
 
-      card.innerHTML = `
-        <div class="card-icon">${game.icon}</div>
-        <h2>${game.title}</h2>
-        <p>${game.description}</p>
-        <div class="tags">${game.tags.map((t) => `<span class="tag">${t}</span>`).join('')}</div>
-        <div class="card-footer">
-          <span class="play">Play now →</span>
-          ${game.credit ? `<span class="credit">${game.credit}</span>` : ''}
-        </div>
-      `;
-
-      grid.appendChild(card);
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      canvas.style.width = width + 'px';
+      canvas.style.height = height + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      groundY = height - 90;
+      layoutDoors();
     }
+    window.addEventListener('resize', resize);
+
+    // ---------- Doors ----------
+
+    const DOOR_W = 90;
+    const DOOR_H = 130;
+    let doors = [];
+
+    function layoutDoors() {
+      const margin = Math.max(120, width * 0.12);
+      const usable = width - margin * 2;
+      doors = games.map((game, i) => {
+        const x = games.length === 1
+          ? width / 2
+          : margin + (usable * i) / (games.length - 1);
+        return { game, x };
+      });
+    }
+
+    function enterDoor(door) {
+      if (door.game.external) {
+        window.open(door.game.url, '_blank', 'noopener,noreferrer');
+      } else {
+        window.location.href = door.game.url;
+      }
+    }
+
+    // ---------- Input ----------
+
+    const keys = new Set();
+    let hintShown = true;
+    function markInput() {
+      if (hintShown) {
+        hintShown = false;
+        hintEl.classList.add('hidden');
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) e.preventDefault();
+      keys.add(e.key.toLowerCase());
+      markInput();
+      if (e.key === 'Enter' || e.key === ' ') tryEnter();
+    });
+    window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+
+    function isDown(...names) {
+      return names.some((n) => keys.has(n));
+    }
+
+    if ('ontouchstart' in window) {
+      touchControls.classList.add('visible');
+      const bindHold = (id, key) => {
+        const el = document.getElementById(id);
+        el.addEventListener('touchstart', (e) => { e.preventDefault(); keys.add(key); markInput(); });
+        el.addEventListener('touchend', (e) => { e.preventDefault(); keys.delete(key); });
+      };
+      bindHold('btn-left', 'arrowleft');
+      bindHold('btn-right', 'arrowright');
+      document.getElementById('btn-enter').addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        markInput();
+        tryEnter();
+      });
+    }
+
+    // ---------- Character ----------
+
+    const CHAR_W = 40;
+    const CHAR_H = 44;
+    const MOVE_SPEED = 260;
+
+    const player = { x: 0, facing: 1, squash: 1, bob: 0, moving: false };
+
+    function resetPlayer() {
+      player.x = width / 2;
+    }
+
+    function nearestDoor() {
+      let best = null;
+      let bestDist = Infinity;
+      for (const d of doors) {
+        const dist = Math.abs(player.x - d.x);
+        if (dist < bestDist) {
+          best = d;
+          bestDist = dist;
+        }
+      }
+      return best && bestDist < 70 ? best : null;
+    }
+
+    function tryEnter() {
+      const d = nearestDoor();
+      if (d) enterDoor(d);
+    }
+
+    function updatePlayer(dt) {
+      let move = 0;
+      if (isDown('arrowleft', 'a')) move -= 1;
+      if (isDown('arrowright', 'd')) move += 1;
+
+      player.moving = move !== 0;
+      if (move !== 0) player.facing = move > 0 ? 1 : -1;
+      player.x += move * MOVE_SPEED * dt;
+      player.x = Math.max(CHAR_W / 2 + 12, Math.min(width - CHAR_W / 2 - 12, player.x));
+
+      player.bob += dt * (player.moving ? 9 : 2.5);
+      const targetSquash = player.moving ? 1.06 : 1;
+      player.squash += (targetSquash - player.squash) * Math.min(1, dt * 10);
+    }
+
+    // ---------- Rendering ----------
+
+    function drawBackground() {
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#150f2e');
+      grad.addColorStop(1, '#241a45');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.save();
+      ctx.globalAlpha = 0.16;
+      const r1 = ctx.createRadialGradient(width * 0.15, height * 0.1, 0, width * 0.15, height * 0.1, width * 0.4);
+      r1.addColorStop(0, '#a78bfa');
+      r1.addColorStop(1, 'transparent');
+      ctx.fillStyle = r1;
+      ctx.fillRect(0, 0, width, height);
+
+      const r2 = ctx.createRadialGradient(width * 0.85, height * 0.25, 0, width * 0.85, height * 0.25, width * 0.35);
+      r2.addColorStop(0, '#38bdf8');
+      r2.addColorStop(1, 'transparent');
+      ctx.fillStyle = r2;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+
+      ctx.fillStyle = '#0d0a1a';
+      ctx.fillRect(0, groundY, width, height - groundY);
+      ctx.strokeStyle = 'rgba(167, 139, 250, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, groundY);
+      ctx.lineTo(width, groundY);
+      ctx.stroke();
+    }
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawDoor(door, active, t) {
+      const { x, game } = door;
+      const top = groundY - DOOR_H;
+      const glow = active ? 0.9 : 0.45 + Math.sin(t * 2 + x) * 0.08;
+
+      ctx.save();
+      ctx.shadowColor = game.accent;
+      ctx.shadowBlur = active ? 34 : 16;
+      ctx.globalAlpha = glow;
+      ctx.fillStyle = game.accent;
+      roundRect(x - DOOR_W / 2, top, DOOR_W, DOOR_H, DOOR_W / 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#0d0a1a';
+      roundRect(x - DOOR_W / 2 + 6, top + 6, DOOR_W - 12, DOOR_H - 6, DOOR_W / 2 - 6);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.font = '30px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(game.icon, x, top + DOOR_H * 0.42);
+
+      ctx.font = '700 15px system-ui, sans-serif';
+      ctx.fillStyle = '#f4f2ff';
+      ctx.fillText(game.title, x, top - 16);
+
+      if (active) {
+        ctx.font = '600 12.5px system-ui, sans-serif';
+        ctx.fillStyle = game.accent;
+        ctx.fillText('press ENTER to play', x, top - 36);
+        ctx.font = '400 11.5px system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(244,242,255,0.7)';
+        wrapText(game.description, x, top + DOOR_H + 22, 200, 14);
+      }
+    }
+
+    function wrapText(text, cx, y, maxWidth, lineHeight) {
+      const words = text.split(' ');
+      let line = '';
+      const lines = [];
+      for (const w of words) {
+        const test = line ? line + ' ' + w : w;
+        if (ctx.measureText(test).width > maxWidth && line) {
+          lines.push(line);
+          line = w;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      lines.forEach((l, i) => ctx.fillText(l, cx, y + i * lineHeight));
+    }
+
+    function drawPlayer() {
+      const bobOffset = Math.sin(player.bob) * (player.moving ? 4 : 1.5);
+      const w = CHAR_W * player.squash;
+      const h = CHAR_H * (2 - player.squash);
+      const cx = player.x;
+      const cy = groundY - h / 2 + bobOffset * -1;
+
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#000000';
+      ctx.beginPath();
+      ctx.ellipse(cx, groundY, 18, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = '#ff5a5f';
+      ctx.strokeStyle = '#d8383d';
+      ctx.lineWidth = 3;
+      roundRect(-w / 2, -h / 2, w, h, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      const eyeOffsetX = player.facing * w * 0.16;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(eyeOffsetX - 2, -h * 0.08, 7, 0, Math.PI * 2);
+      ctx.arc(eyeOffsetX + 12, -h * 0.08, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1a1a1a';
+      ctx.beginPath();
+      ctx.arc(eyeOffsetX - 2 + player.facing * 2, -h * 0.08, 3, 0, Math.PI * 2);
+      ctx.arc(eyeOffsetX + 12 + player.facing * 2, -h * 0.08, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // ---------- Loop ----------
+
+    let lastTime = performance.now();
+
+    function frame(now) {
+      const dt = Math.min(0.033, (now - lastTime) / 1000);
+      lastTime = now;
+
+      updatePlayer(dt);
+      const active = nearestDoor();
+
+      drawBackground();
+      for (const d of doors) drawDoor(d, d === active, now / 1000);
+      drawPlayer();
+
+      requestAnimationFrame(frame);
+    }
+
+    resize();
+    resetPlayer();
+    requestAnimationFrame(frame);
   </script>
 </body>
 </html>

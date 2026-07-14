@@ -9,21 +9,20 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --bg: #0d0a1a;
-      --panel: #16122b;
-      --border: #2a2447;
-      --text: #f4f2ff;
-      --muted: #9d95c2;
-      --accent: #a78bfa;
+      --panel: #2b1d10;
+      --border: #5a4326;
+      --text: #fff8e7;
+      --muted: #cbb98c;
     }
 
     html, body {
       height: 100%;
       overflow: hidden;
-      background: var(--bg);
+      background: #2b6b3f;
       color: var(--text);
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
       touch-action: none;
+      image-rendering: pixelated;
     }
 
     #app {
@@ -46,15 +45,15 @@
       align-items: center;
       gap: 8px;
       padding: 8px 16px;
-      border-radius: 999px;
-      background: rgba(22, 18, 43, 0.55);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(6px);
+      border-radius: 10px;
+      background: var(--panel);
+      border: 2px solid var(--border);
       font-weight: 700;
       font-size: 14px;
       letter-spacing: 0.03em;
       user-select: none;
       pointer-events: none;
+      box-shadow: 0 3px 0 rgba(0,0,0,0.35);
     }
 
     #hint {
@@ -62,12 +61,17 @@
       bottom: 20px;
       left: 50%;
       transform: translateX(-50%);
-      color: var(--muted);
-      font-size: 13px;
+      color: var(--text);
+      background: var(--panel);
+      border: 2px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 10px;
+      font-size: 12.5px;
       letter-spacing: 0.03em;
       user-select: none;
       pointer-events: none;
       transition: opacity 0.6s ease;
+      box-shadow: 0 3px 0 rgba(0,0,0,0.35);
     }
 
     #hint.hidden { opacity: 0; }
@@ -79,20 +83,26 @@
       right: 0;
       display: none;
       justify-content: space-between;
-      padding: 0 24px;
+      align-items: flex-end;
+      padding: 0 20px;
       pointer-events: none;
     }
 
     #touch-controls.visible { display: flex; }
 
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(3, 44px);
+      gap: 2px;
+    }
+
     .touch-btn {
-      width: 56px;
-      height: 56px;
-      border-radius: 50%;
-      background: rgba(22, 18, 43, 0.6);
-      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: rgba(43, 29, 16, 0.75);
+      border: 2px solid var(--border);
       color: var(--text);
-      font-size: 22px;
+      font-size: 18px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -100,20 +110,26 @@
       user-select: none;
     }
 
-    .touch-side { display: flex; gap: 12px; }
+    .touch-btn.enter {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      font-size: 20px;
+    }
   </style>
 </head>
 <body>
   <div id="app">
     <canvas id="hub"></canvas>
     <div id="title-pill">🎮 tomogaming</div>
-    <div id="hint">← → move · enter to play</div>
+    <div id="hint">↑ ↓ ← → move · enter to play</div>
     <div id="touch-controls">
-      <div class="touch-side">
-        <div class="touch-btn" id="btn-left">←</div>
-        <div class="touch-btn" id="btn-right">→</div>
+      <div class="dpad">
+        <div></div><div class="touch-btn" id="btn-up">↑</div><div></div>
+        <div class="touch-btn" id="btn-left">←</div><div></div><div class="touch-btn" id="btn-right">→</div>
+        <div></div><div class="touch-btn" id="btn-down">↓</div><div></div>
       </div>
-      <div class="touch-btn" id="btn-enter">⏎</div>
+      <div class="touch-btn enter" id="btn-enter">⏎</div>
     </div>
   </div>
 
@@ -123,6 +139,7 @@
         title: 'Totomo Mario',
         icon: '🍄',
         accent: '#ff5a5f',
+        roof: '#c23a3f',
         description: 'Jump, dodge obstacles, collect coins with others live.',
         url: 'https://totomo-mario.vercel.app',
         external: true,
@@ -131,6 +148,7 @@
         title: 'Project Titan',
         icon: '🎯',
         accent: '#00c8ff',
+        roof: '#1177a3',
         description: 'Gunsmith & ballistics lab, by a Totomo student.',
         url: 'games/project-titan.html',
         external: false,
@@ -142,10 +160,13 @@
     const hintEl = document.getElementById('hint');
     const touchControls = document.getElementById('touch-controls');
 
+    const TILE = 32;
+
     let width = 0;
     let height = 0;
     let dpr = 1;
-    let groundY = 0;
+    let worldTop = 0;
+    let worldBottom = 0;
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -156,33 +177,65 @@
       canvas.style.width = width + 'px';
       canvas.style.height = height + 'px';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      groundY = height - 90;
-      layoutDoors();
+      ctx.imageSmoothingEnabled = false;
+      worldTop = 90;
+      worldBottom = height - 30;
+      layoutBuildings();
+      layoutDecor();
+      if (player) clampPlayer();
     }
     window.addEventListener('resize', resize);
 
-    // ---------- Doors ----------
+    // ---------- Buildings (doors into each game) ----------
 
-    const DOOR_W = 90;
-    const DOOR_H = 130;
-    let doors = [];
+    const BW = 132;
+    const BH = 96;
+    let buildings = [];
 
-    function layoutDoors() {
-      const margin = Math.max(120, width * 0.12);
-      const usable = width - margin * 2;
-      doors = games.map((game, i) => {
-        const x = games.length === 1
+    function layoutBuildings() {
+      const margin = Math.max(110, width * 0.14);
+      const usable = Math.max(1, width - margin * 2);
+      const y = worldTop + 10;
+      buildings = games.map((game, i) => {
+        const cx = games.length === 1
           ? width / 2
           : margin + (usable * i) / (games.length - 1);
-        return { game, x };
+        return {
+          game,
+          x: cx - BW / 2,
+          y,
+          w: BW,
+          h: BH,
+          doorX: cx,
+          doorY: y + BH,
+        };
       });
     }
 
-    function enterDoor(door) {
-      if (door.game.external) {
-        window.open(door.game.url, '_blank', 'noopener,noreferrer');
+    let decor = [];
+    function layoutDecor() {
+      decor = [];
+      let seed = 42;
+      const rand = () => {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        return (seed % 1000) / 1000;
+      };
+      const count = Math.floor((width * (worldBottom - worldTop)) / 9000);
+      for (let i = 0; i < count; i++) {
+        decor.push({
+          x: 20 + rand() * (width - 40),
+          y: worldTop + 60 + rand() * (worldBottom - worldTop - 80),
+          kind: rand() > 0.5 ? 'bush' : 'flower',
+          hue: rand(),
+        });
+      }
+    }
+
+    function enterBuilding(b) {
+      if (b.game.external) {
+        window.open(b.game.url, '_blank', 'noopener,noreferrer');
       } else {
-        window.location.href = door.game.url;
+        window.location.href = b.game.url;
       }
     }
 
@@ -198,7 +251,7 @@
     }
 
     window.addEventListener('keydown', (e) => {
-      if (['ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(e.key)) e.preventDefault();
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', ' '].includes(e.key)) e.preventDefault();
       keys.add(e.key.toLowerCase());
       markInput();
       if (e.key === 'Enter' || e.key === ' ') tryEnter();
@@ -218,6 +271,8 @@
       };
       bindHold('btn-left', 'arrowleft');
       bindHold('btn-right', 'arrowright');
+      bindHold('btn-up', 'arrowup');
+      bindHold('btn-down', 'arrowdown');
       document.getElementById('btn-enter').addEventListener('touchstart', (e) => {
         e.preventDefault();
         markInput();
@@ -227,82 +282,85 @@
 
     // ---------- Character ----------
 
-    const CHAR_W = 40;
-    const CHAR_H = 44;
-    const MOVE_SPEED = 260;
+    const CHAR_SIZE = 26;
+    const MOVE_SPEED = 190;
 
-    const player = { x: 0, facing: 1, squash: 1, bob: 0, moving: false };
+    const player = { x: 0, y: 0, dirX: 0, dirY: 1, moving: false, step: 0 };
 
     function resetPlayer() {
       player.x = width / 2;
+      player.y = worldBottom - 60;
     }
 
-    function nearestDoor() {
+    function clampPlayer() {
+      player.x = Math.max(20, Math.min(width - 20, player.x));
+      player.y = Math.max(worldTop + 10, Math.min(worldBottom - 10, player.y));
+    }
+
+    function collidesBuilding(x, y) {
+      const r = CHAR_SIZE * 0.32;
+      for (const b of buildings) {
+        if (x + r > b.x && x - r < b.x + b.w && y + r > b.y && y - r < b.y + b.h - 14) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function nearestBuilding() {
       let best = null;
       let bestDist = Infinity;
-      for (const d of doors) {
-        const dist = Math.abs(player.x - d.x);
+      for (const b of buildings) {
+        const dx = player.x - b.doorX;
+        const dy = player.y - b.doorY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
         if (dist < bestDist) {
-          best = d;
+          best = b;
           bestDist = dist;
         }
       }
-      return best && bestDist < 70 ? best : null;
+      return best && bestDist < 46 ? best : null;
     }
 
     function tryEnter() {
-      const d = nearestDoor();
-      if (d) enterDoor(d);
+      const b = nearestBuilding();
+      if (b) enterBuilding(b);
     }
 
     function updatePlayer(dt) {
-      let move = 0;
-      if (isDown('arrowleft', 'a')) move -= 1;
-      if (isDown('arrowright', 'd')) move += 1;
+      let mx = 0;
+      let my = 0;
+      if (isDown('arrowleft', 'a')) mx -= 1;
+      if (isDown('arrowright', 'd')) mx += 1;
+      if (isDown('arrowup', 'w')) my -= 1;
+      if (isDown('arrowdown', 's')) my += 1;
 
-      player.moving = move !== 0;
-      if (move !== 0) player.facing = move > 0 ? 1 : -1;
-      player.x += move * MOVE_SPEED * dt;
-      player.x = Math.max(CHAR_W / 2 + 12, Math.min(width - CHAR_W / 2 - 12, player.x));
+      player.moving = mx !== 0 || my !== 0;
 
-      player.bob += dt * (player.moving ? 9 : 2.5);
-      const targetSquash = player.moving ? 1.06 : 1;
-      player.squash += (targetSquash - player.squash) * Math.min(1, dt * 10);
+      if (mx !== 0 || my !== 0) {
+        const len = Math.hypot(mx, my);
+        mx /= len;
+        my /= len;
+        if (Math.abs(mx) > Math.abs(my)) {
+          player.dirX = mx > 0 ? 1 : -1;
+          player.dirY = 0;
+        } else {
+          player.dirY = my > 0 ? 1 : -1;
+          player.dirX = 0;
+        }
+      }
+
+      const nx = player.x + mx * MOVE_SPEED * dt;
+      const ny = player.y + my * MOVE_SPEED * dt;
+
+      if (!collidesBuilding(nx, player.y)) player.x = nx;
+      if (!collidesBuilding(player.x, ny)) player.y = ny;
+      clampPlayer();
+
+      if (player.moving) player.step += dt * 8;
     }
 
     // ---------- Rendering ----------
-
-    function drawBackground() {
-      const grad = ctx.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, '#150f2e');
-      grad.addColorStop(1, '#241a45');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.save();
-      ctx.globalAlpha = 0.16;
-      const r1 = ctx.createRadialGradient(width * 0.15, height * 0.1, 0, width * 0.15, height * 0.1, width * 0.4);
-      r1.addColorStop(0, '#a78bfa');
-      r1.addColorStop(1, 'transparent');
-      ctx.fillStyle = r1;
-      ctx.fillRect(0, 0, width, height);
-
-      const r2 = ctx.createRadialGradient(width * 0.85, height * 0.25, 0, width * 0.85, height * 0.25, width * 0.35);
-      r2.addColorStop(0, '#38bdf8');
-      r2.addColorStop(1, 'transparent');
-      ctx.fillStyle = r2;
-      ctx.fillRect(0, 0, width, height);
-      ctx.restore();
-
-      ctx.fillStyle = '#0d0a1a';
-      ctx.fillRect(0, groundY, width, height - groundY);
-      ctx.strokeStyle = 'rgba(167, 139, 250, 0.25)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, groundY);
-      ctx.lineTo(width, groundY);
-      ctx.stroke();
-    }
 
     function roundRect(x, y, w, h, r) {
       ctx.beginPath();
@@ -314,42 +372,115 @@
       ctx.closePath();
     }
 
-    function drawDoor(door, active, t) {
-      const { x, game } = door;
-      const top = groundY - DOOR_H;
-      const glow = active ? 0.9 : 0.45 + Math.sin(t * 2 + x) * 0.08;
+    function drawGrass() {
+      ctx.fillStyle = '#2f7a44';
+      ctx.fillRect(0, 0, width, height);
 
+      const cols = Math.ceil(width / TILE) + 1;
+      const rows = Math.ceil(height / TILE) + 1;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if ((r + c) % 2 === 0) {
+            ctx.fillStyle = 'rgba(255,255,255,0.035)';
+            ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
+          }
+        }
+      }
+
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, width - 6, height - 6);
+      ctx.strokeStyle = '#7a5230';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(3, 3, width - 6, height - 6);
+    }
+
+    function drawDecor() {
+      for (const d of decor) {
+        if (d.kind === 'bush') {
+          ctx.fillStyle = '#245c33';
+          ctx.beginPath();
+          ctx.ellipse(d.x, d.y, 10, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#3a8a52';
+          ctx.beginPath();
+          ctx.ellipse(d.x, d.y - 2, 8, 5.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const hue = 330 + d.hue * 40;
+          ctx.fillStyle = `hsl(${hue}, 70%, 68%)`;
+          for (const [ox, oy] of [[0, -4], [4, 0], [0, 4], [-4, 0]]) {
+            ctx.beginPath();
+            ctx.arc(d.x + ox, d.y + oy, 3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#ffd23f';
+          ctx.beginPath();
+          ctx.arc(d.x, d.y, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawPath() {
       ctx.save();
-      ctx.shadowColor = game.accent;
-      ctx.shadowBlur = active ? 34 : 16;
-      ctx.globalAlpha = glow;
-      ctx.fillStyle = game.accent;
-      roundRect(x - DOOR_W / 2, top, DOOR_W, DOOR_H, DOOR_W / 2);
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = '#d9b382';
+      for (const b of buildings) {
+        roundRect(b.doorX - 24, b.doorY - 6, 48, worldBottom - b.doorY - 10, 6);
+        ctx.fill();
+      }
+      const spawnY = worldBottom - 60;
+      roundRect(24, spawnY - 6, width - 48, 16, 8);
       ctx.fill();
       ctx.restore();
+    }
+
+    function drawBuilding(b, active, t) {
+      const { x, y, w, h, game } = b;
+      const wallY = y + h * 0.42;
 
       ctx.save();
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = '#0d0a1a';
-      roundRect(x - DOOR_W / 2 + 6, top + 6, DOOR_W - 12, DOOR_H - 6, DOOR_W / 2 - 6);
+      ctx.globalAlpha = active ? 1 : 0.35 + Math.sin(t * 2 + x) * 0.06 + 0.6;
+      ctx.fillStyle = game.roof;
+      ctx.beginPath();
+      ctx.moveTo(x - 10, wallY);
+      ctx.lineTo(x + w / 2, y - 22);
+      ctx.lineTo(x + w + 10, wallY);
+      ctx.closePath();
       ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
       ctx.restore();
 
-      ctx.font = '30px system-ui, sans-serif';
+      ctx.fillStyle = '#f5ecd7';
+      ctx.fillRect(x, wallY, w, y + h - wallY);
+      ctx.strokeStyle = '#c9b487';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x, wallY, w, y + h - wallY);
+
+      ctx.font = '26px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(game.icon, x, top + DOOR_H * 0.42);
+      ctx.fillText(game.icon, x + w / 2, wallY + (y + h - wallY) * 0.52);
 
-      ctx.font = '700 15px system-ui, sans-serif';
-      ctx.fillStyle = '#f4f2ff';
-      ctx.fillText(game.title, x, top - 16);
+      const doorW = 30;
+      const doorH = 26;
+      ctx.fillStyle = game.accent;
+      roundRect(x + w / 2 - doorW / 2, y + h - doorH, doorW, doorH, 4);
+      ctx.fill();
+
+      ctx.font = '700 14px system-ui, sans-serif';
+      ctx.fillStyle = '#fff8e7';
+      ctx.fillText(game.title, x + w / 2, y - 30);
 
       if (active) {
-        ctx.font = '600 12.5px system-ui, sans-serif';
+        ctx.font = '600 12px system-ui, sans-serif';
         ctx.fillStyle = game.accent;
-        ctx.fillText('press ENTER to play', x, top - 36);
-        ctx.font = '400 11.5px system-ui, sans-serif';
-        ctx.fillStyle = 'rgba(244,242,255,0.7)';
-        wrapText(game.description, x, top + DOOR_H + 22, 200, 14);
+        ctx.fillText('press ENTER to play', x + w / 2, y - 12);
+        ctx.font = '400 11px system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(255,248,231,0.85)';
+        wrapText(game.description, x + w / 2, y + h + 20, w + 70, 14);
       }
     }
 
@@ -371,40 +502,50 @@
     }
 
     function drawPlayer() {
-      const bobOffset = Math.sin(player.bob) * (player.moving ? 4 : 1.5);
-      const w = CHAR_W * player.squash;
-      const h = CHAR_H * (2 - player.squash);
+      const bob = player.moving ? Math.abs(Math.sin(player.step)) * 2 : 0;
       const cx = player.x;
-      const cy = groundY - h / 2 + bobOffset * -1;
+      const cy = player.y - bob;
 
       ctx.save();
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = 0.3;
       ctx.fillStyle = '#000000';
       ctx.beginPath();
-      ctx.ellipse(cx, groundY, 18, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, player.y + 8, 12, 5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
       ctx.save();
       ctx.translate(cx, cy);
+
       ctx.fillStyle = '#ff5a5f';
       ctx.strokeStyle = '#d8383d';
-      ctx.lineWidth = 3;
-      roundRect(-w / 2, -h / 2, w, h, 14);
+      ctx.lineWidth = 2.5;
+      roundRect(-CHAR_SIZE / 2, -CHAR_SIZE / 2, CHAR_SIZE, CHAR_SIZE, 8);
       ctx.fill();
       ctx.stroke();
 
-      const eyeOffsetX = player.facing * w * 0.16;
+      const eyeGap = 5;
+      let e1x = -eyeGap, e1y = -3, e2x = eyeGap, e2y = -3;
+      if (player.dirY < 0) {
+        e1y = e2y = -8;
+      } else if (player.dirY > 0) {
+        e1y = e2y = 1;
+      } else if (player.dirX !== 0) {
+        e1x = e2x = player.dirX * 5;
+        e1y = -6; e2y = 1;
+      }
+
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(eyeOffsetX - 2, -h * 0.08, 7, 0, Math.PI * 2);
-      ctx.arc(eyeOffsetX + 12, -h * 0.08, 7, 0, Math.PI * 2);
+      ctx.arc(e1x, e1y, 3.6, 0, Math.PI * 2);
+      ctx.arc(e2x, e2y, 3.6, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#1a1a1a';
       ctx.beginPath();
-      ctx.arc(eyeOffsetX - 2 + player.facing * 2, -h * 0.08, 3, 0, Math.PI * 2);
-      ctx.arc(eyeOffsetX + 12 + player.facing * 2, -h * 0.08, 3, 0, Math.PI * 2);
+      ctx.arc(e1x, e1y, 1.6, 0, Math.PI * 2);
+      ctx.arc(e2x, e2y, 1.6, 0, Math.PI * 2);
       ctx.fill();
+
       ctx.restore();
     }
 
@@ -417,11 +558,19 @@
       lastTime = now;
 
       updatePlayer(dt);
-      const active = nearestDoor();
+      const active = nearestBuilding();
 
-      drawBackground();
-      for (const d of doors) drawDoor(d, d === active, now / 1000);
-      drawPlayer();
+      drawGrass();
+      drawDecor();
+      drawPath();
+
+      const sorted = [...buildings, { player: true, sortY: player.y }]
+        .map((item) => item.player ? item : { ...item, sortY: item.y + item.h });
+      sorted.sort((a, b) => a.sortY - b.sortY);
+      for (const item of sorted) {
+        if (item.player) drawPlayer();
+        else drawBuilding(item, item.game === active?.game, now / 1000);
+      }
 
       requestAnimationFrame(frame);
     }

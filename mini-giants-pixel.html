@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Giants - Pixel Edition</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#000;overflow:hidden;font-family:'Courier New',monospace;user-select:none}
+canvas{display:block;position:fixed;top:0;left:0;z-index:0;pointer-events:none}
+canvas.active{pointer-events:auto}
+#ui{position:fixed;top:10px;left:10px;pointer-events:none;z-index:10}
+#hpBar{width:200px;height:16px;background:rgba(0,0,0,0.7);border:2px solid #555;border-radius:2px;overflow:hidden;margin-bottom:4px}
+#hpFill{height:100%;background:linear-gradient(90deg,#0a0,#0f0);transition:width 0.2s}
+#hpText{color:#fff;font-size:11px;text-shadow:1px 1px 0 #000}
+#stats{color:#aaa;font-size:11px;margin-top:6px;text-shadow:1px 1px 0 #000}
+#stats span{color:#0f0}
+#lb{position:fixed;top:10px;right:10px;background:rgba(0,0,0,0.8);border:2px solid #555;border-radius:4px;padding:8px 12px;pointer-events:none;z-index:10;color:#fff;font-size:11px;min-width:160px}
+#lb h3{color:#ffd700;font-size:12px;margin-bottom:4px;text-align:center;border-bottom:1px solid #555;padding-bottom:4px}
+#lb ul{list-style:none}
+#lb li{padding:1px 0;display:flex;justify-content:space-between}
+#lb li.me{color:#0f0}
+#lb .r{color:#888;width:18px}
+#lb .n{flex:1}
+#lb .l{color:#ffd700;width:40px;text-align:right}
+#xpBar{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);width:300px;z-index:10}
+#xpInner{width:100%;height:12px;background:rgba(0,0,0,0.8);border:2px solid #555;border-radius:2px;overflow:hidden}
+#xpFill{height:100%;background:linear-gradient(90deg,#48f,#a4f);transition:width 0.2s}
+#xpText{color:#aaa;font-size:10px;text-align:center;margin-top:2px;text-shadow:1px 1px 0 #000}
+#stamina{position:fixed;bottom:30px;left:50%;transform:translateX(-50%);width:200px;z-index:10}
+#stInner{width:100%;height:6px;background:rgba(0,0,0,0.6);border:1px solid #444;border-radius:1px;overflow:hidden}
+#stFill{height:100%;background:#48f;transition:width 0.1s}
+#cityInfo{position:fixed;bottom:50px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.85);border:2px solid #555;border-radius:6px;padding:10px 20px;color:#fff;font-size:12px;text-align:center;z-index:10;display:none;min-width:220px}
+#cityInfo h4{color:#ffd700;margin-bottom:4px}
+#cityInfo .cpb{width:100%;height:10px;background:#333;border-radius:2px;overflow:hidden;margin:6px 0}
+#cityInfo .cpf{height:100%;background:linear-gradient(90deg,#0af,#0f0);transition:width 0.1s}
+#cityInfo .cstat{color:#aaa;font-size:10px}
+#cityInfo .cstat b{color:#ffd700}
+#goldDisplay{position:fixed;top:45px;left:10px;color:#ffd700;font-size:13px;z-index:10;text-shadow:1px 1px 0 #000;pointer-events:none}
+#cityCount{position:fixed;top:62px;left:10px;color:#aaa;font-size:11px;z-index:10;text-shadow:1px 1px 0 #000;pointer-events:none}
+#killFeed{position:fixed;top:80px;right:10px;z-index:10;pointer-events:none;text-align:right}
+.kf-item{color:#fff;font-size:11px;text-shadow:1px 1px 0 #000;padding:2px 8px;margin:2px 0;background:rgba(0,0,0,0.5);border-radius:3px;opacity:1;transition:opacity 0.5s;animation:fadeIn 0.3s}
+@keyframes fadeIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.kf-item .killer{color:#f44}
+.kf-item .victim{color:#ff4}
+.kf-item .action{color:#aaa}
+#startScreen{position:fixed;inset:0;background:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100}
+#startScreen h1{color:#ffd700;font-size:3rem;text-shadow:3px 3px 0 #f80;margin-bottom:8px;letter-spacing:4px}
+#startScreen .sub{color:#888;font-size:0.9rem;margin-bottom:24px}
+.classes{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:24px;max-width:750px}
+.cls{background:#1a1a2e;border:2px solid #333;border-radius:6px;padding:10px 14px;text-align:center;cursor:pointer;transition:0.2s;width:100px}
+.cls:hover{border-color:#ffd700}
+.cls.sel{border-color:#0f0;background:#0a1a0a;box-shadow:0 0 10px rgba(0,255,0,0.3)}
+.cls .ico{font-size:2rem}
+.cls .nm{color:#fff;font-size:0.8rem;font-weight:bold;margin-top:2px}
+.cls .ds{color:#888;font-size:0.6rem;margin-top:2px}
+.cls .st{color:#0f0;font-size:0.55rem;margin-top:3px}
+#playBtn{background:linear-gradient(135deg,#ffd700,#f80);border:none;color:#111;padding:12px 50px;border-radius:4px;font-size:1.1rem;font-weight:bold;cursor:pointer;font-family:inherit}
+#playBtn:hover{box-shadow:0 0 20px rgba(255,215,0,0.4)}
+#ctrl{color:#555;font-size:0.7rem;margin-top:16px}
+#deathScreen{position:fixed;inset:0;background:rgba(0,0,0,0.9);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:100}
+#deathScreen h2{color:#f44;font-size:2.5rem;text-shadow:2px 2px 0 #800}
+#deathScreen .ds{color:#aaa;font-size:0.9rem;margin:12px 0 20px;text-align:center;line-height:1.8}
+#deathScreen .ds b{color:#ffd700}
+#deathBtns{display:flex;gap:12px;margin-top:8px}
+#retryBtn{background:linear-gradient(135deg,#f44,#f0f);border:none;color:#fff;padding:10px 30px;border-radius:4px;font-size:1rem;cursor:pointer;font-family:inherit}
+#replayBtn{background:linear-gradient(135deg,#0af,#08f);border:none;color:#fff;padding:10px 30px;border-radius:4px;font-size:1rem;cursor:pointer;font-family:inherit}
+#notify{position:fixed;top:80px;left:50%;transform:translateX(-50%);color:#ffd700;font-size:1rem;font-weight:bold;text-shadow:2px 2px 0 #000;z-index:20;opacity:0;transition:opacity 0.3s;pointer-events:none}
+#replayOverlay{position:fixed;inset:0;background:rgba(0,0,0,0.85);display:none;flex-direction:column;z-index:100}
+#replayOverlay h2{color:#0af;text-align:center;padding:10px;font-size:1.5rem}
+#replayBar{position:fixed;bottom:0;left:0;right:0;height:50px;background:rgba(0,0,0,0.9);display:flex;align-items:center;padding:0 20px;gap:12px;z-index:101}
+#replayBar button{background:#333;border:1px solid #555;color:#fff;padding:6px 16px;border-radius:4px;cursor:pointer;font-family:inherit;font-size:0.9rem}
+#replayBar button:hover{background:#555}
+#replayProgress{flex:1;height:8px;background:#333;border-radius:4px;overflow:hidden}
+#replayProgFill{height:100%;background:#0af;width:0%;transition:width 0.1s}
+#replayTime{color:#aaa;font-size:0.8rem;min-width:80px;text-align:right}
+#replaySpeed{color:#aaa;font-size:0.8rem}
+#replayEvents{position:fixed;top:40px;right:10px;z-index:101;pointer-events:none;max-height:60%;overflow:hidden}
+.re{color:#fff;font-size:10px;text-shadow:1px 1px 0 #000;padding:2px 8px;margin:2px 0;background:rgba(0,0,0,0.6);border-radius:3px}
+.re .t{color:#0af}
+</style>
+</head>
+<body>
+<div id="startScreen">
+  <h1>⚔ MINI GIANTS</h1>
+  <div class="sub">Pixel Edition - 2 Thành, 1 Vua</div>
+  <div class="classes" id="classList"></div>
+  <button id="playBtn">CHIẾN ĐẤU!</button>
+  <div id="ctrl">WASD di chuyển | Click đánh | Space tăng tốc | E nhặt rương | Đến gần thành để chiếm</div>
+</div>
+<div id="deathScreen">
+  <h2>☠ ĐÃ NGÃ</h2>
+  <div class="ds" id="dStats"></div>
+  <div id="deathBtns">
+    <button id="retryBtn">CHƠI LẠI</button>
+    <button id="replayBtn">🎬 XEM REPLAY</button>
+  </div>
+</div>
+<div id="replayOverlay">
+  <h2>🎬 REPLAY</h2>
+  <div id="replayEvents"></div>
+  <canvas id="replayCanvas"></canvas>
+  <div id="replayBar">
+    <button id="rpPlayPause">⏸ Pause</button>
+    <button id="rpSlow">⏪ 0.5x</button>
+    <button id="rpNormal">▶ 1x</button>
+    <button id="rpFast">⏩ 3x</button>
+    <button id="rpExit">✖ Thoát</button>
+    <div id="replayProgress"><div id="replayProgFill"></div></div>
+    <div id="replayTime">0:00 / 0:00</div>
+    <div id="replaySpeed">1x</div>
+  </div>
+</div>
+<div id="ui">
+  <div id="hpBar"><div id="hpFill" style="width:100%"></div></div>
+  <div id="hpText">HP 100/100</div>
+  <div id="stats">Lv <span id="sLv">1</span> | ATK <span id="sAtk">10</span> | DEF <span id="sDef">0</span> | Kill <span id="sKills">0</span></div>
+</div>
+<div id="goldDisplay">💰 <span id="goldVal">0</span></div>
+<div id="cityCount">🏰 Thành: <span id="cityVal">0</span>/2</div>
+<div id="lb"><h3>🏆 BẢNG XẾP HẠNG</h3><ul id="lbList"></ul></div>
+<div id="killFeed"></div>
+<div id="xpBar"><div id="xpInner"><div id="xpFill" style="width:0%"></div></div><div id="xpText">0/50 XP</div></div>
+<div id="stamina"><div id="stInner"><div id="stFill" style="width:100%"></div></div></div>
+<div id="cityInfo">
+  <h4 id="cityName">Thành</h4>
+  <div class="cstat">Chủ: <b id="cityOwner">?</b></div>
+  <div class="cstat">Lính: <b id="cityGuards">0</b></div>
+  <div class="cpb"><div class="cpf" id="cityProg"></div></div>
+  <div class="cstat" id="cityHint">...</div>
+</div>
+<div id="notify"></div>
+<canvas id="game"></canvas>
+
+<script>
+const C=document.getElementById('game'),X=C.getContext('2d');
+let W,H;
+function resize(){W=C.width=innerWidth;H=C.height=innerHeight}
+resize();addEventListener('resize',resize);
+
+const MW=4000,MH=4000,MAX_LV=30,PX=3;
+
+// ===== SOUND ENGINE (Web Audio API) =====
+let AC,masterGain;
+function initAudio(){
+  try{
+    AC=new(window.AudioContext||window.webkitAudioContext)();
+    masterGain=AC.createGain();masterGain.gain.value=0.3;masterGain.connect(AC.destination);
+  }catch(e){}
+}
+function playTone(freq,type,dur,vol,detune){
+  if(!masterGain)return;
+  const osc=AC.createOscillator();const g=AC.createGain();
+  osc.type=type;osc.frequency.value=freq;if(detune)osc.detune.value=detune;
+  g.gain.setValueAtTime(vol||0.1,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+dur);
+  osc.connect(g);g.connect(masterGain);osc.start();osc.stop(AC.currentTime+dur);
+}
+function playNoise(dur,vol){
+  if(!masterGain)return;
+  const buf=AC.createBuffer(1,AC.sampleRate*dur,AC.sampleRate);
+  const d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*0.5;
+  const src=AC.createBufferSource();src.buffer=buf;
+  const g=AC.createGain();g.gain.setValueAtTime(vol||0.05,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.001,AC.currentTime+dur);
+  src.connect(g);g.connect(masterGain);src.start();
+}
+const SFX={
+  hit(){playTone(200,'square',0.08,0.15);playNoise(0.05,0.08)},
+  kill(){playTone(600,'square',0.1,0.15);playTone(800,'square',0.1,0.12);playNoise(0.08,0.1)},
+  capture(){playTone(400,'sine',0.2,0.15);playTone(600,'sine',0.2,0.12);playTone(800,'sine',0.3,0.1)},
+  levelUp(){playTone(500,'sine',0.15,0.12);playTone(700,'sine',0.15,0.1);playTone(900,'sine',0.2,0.08)},
+  chest(){playTone(300,'triangle',0.15,0.1);playTone(500,'triangle',0.1,0.08)},
+  attack(){playNoise(0.04,0.06);playTone(150,'square',0.05,0.08)},
+  hurt(){playTone(120,'sawtooth',0.15,0.12);playNoise(0.06,0.08)},
+  death(){playTone(300,'sawtooth',0.3,0.15);playTone(150,'sawtooth',0.5,0.12);playNoise(0.2,0.1)},
+  ambient(){playTone(80,'sine',4,0.02);playTone(120,'sine',4,0.015)},
+  destroy(){playNoise(0.15,0.1);playTone(100,'sawtooth',0.2,0.1);playTone(60,'square',0.3,0.08)},
+};
+
+const ARMOR_COLORS={none:{main:'#666',dark:'#444',light:'#888',accent:'#555'},leather:{main:'#8B5A2B',dark:'#6B3A1B',light:'#AB7A4B',accent:'#4a2a0a'},chain:{main:'#999',dark:'#666',light:'#bbb',accent:'#444'},plate:{main:'#aaa',dark:'#777',light:'#ddd',accent:'#555'},gold:{main:'#ffd700',dark:'#cc9900',light:'#ffee55',accent:'#aa7700'},divine:{main:'#cc44ff',dark:'#9922cc',light:'#ee88ff',accent:'#6600aa'}};
+const WEAPON_TYPES={sword:{name:'Kiếm',range:38,color:'#ccc',dark:'#888',dmg:1.0},axe:{name:'Rìu',range:40,color:'#aaa',dark:'#666',dmg:1.2},mace:{name:'Chùy',range:35,color:'#999',dark:'#555',dmg:1.1},bow:{name:'Cung',range:220,color:'#8B4513',dark:'#5a2a0a',dmg:0.9,ranged:true},staff:{name:'Đũa',range:200,color:'#9966ff',dark:'#6633cc',dmg:1.1,ranged:true},dagger:{name:'Dao găm',range:28,color:'#ddd',dark:'#aaa',dmg:0.8},spear:{name:'Giáo',range:48,color:'#aaa',dark:'#666',dmg:1.0},hammer:{name:'Búa',range:36,color:'#888',dark:'#555',dmg:1.3}};
+const CLASSES=[{id:'warrior',name:'Warrior',icon:'⚔️',desc:'Cân bằng',color:'#cc4444',hp:120,atk:12,spd:2.6,weapon:'sword',armor:'chain'},{id:'tank',name:'Tank',icon:'🛡️',desc:'Giáp dày',color:'#4488cc',hp:180,atk:10,spd:2.0,weapon:'mace',armor:'plate'},{id:'assassin',name:'Assassin',icon:'🗡️',desc:'Nhanh mạnh',color:'#aa44cc',hp:80,atk:18,spd:3.2,weapon:'dagger',armor:'leather'},{id:'berserker',name:'Berserker',icon:'🪓',desc:'Sát thương cao',color:'#cc6600',hp:100,atk:20,spd:2.4,weapon:'axe',armor:'leather'},{id:'mage',name:'Mage',icon:'🔮',desc:'Phép thuật',color:'#00aaff',hp:70,atk:15,spd:2.5,weapon:'staff',armor:'none'},{id:'paladin',name:'Paladin',icon:'⚜️',desc:'Hồi phục',color:'#ffdd00',hp:150,atk:11,spd:2.2,weapon:'hammer',armor:'plate'},{id:'ranger',name:'Ranger',icon:'🏹',desc:'Cung tên',color:'#44aa44',hp:90,atk:13,spd:2.8,weapon:'bow',armor:'leather'},{id:'samurai',name:'Samurai',icon:'⛩️',desc:'Kiếm nhanh',color:'#ff4488',hp:95,atk:16,spd:3.0,weapon:'spear',armor:'chain'}];
+const BOT_NAMES=['Grommash','Arthas','Illidan','Sylvanas','Thrall','Jaina','Varian','Garrosh','Tyrande','Baine','Lor\'themar','Vol\'jin','Kael\'thas','Uther','Rexxar','Malfurion','Deathwing','Onyxia','Cenarius','Sargeras','Azshara','Kel\'thuzad','Anub\'arak','Ragnaros','Ysera'];
+const CITY_NAMES=['Thánh Đế','Cổng Rồng'];
+
+let gameRunning=false,playerClass=CLASSES[0],selIdx=0;
+let camX=0,camY=0;
+let player,bots,orbs,projectiles,particles,chests,dmgNums,cities;
+let keys={},mouseX=0,mouseY=0,mouseDown=false;
+let gt=0,spawnT=0,orbT=0,gold=0;
+let capturingCity=null,captureProgress=0;
+
+// ===== REPLAY SYSTEM =====
+let replayLog=[],replayStartTime=0;
+let replayPlaying=false,replayPaused=false,replaySpeed=1,replayIdx=0,replayTime=0;
+let replayData={events:[],entities:{},cities:{}};
+
+function rand(a,b){return Math.random()*(b-a)+a}
+function randint(a,b){return Math.floor(rand(a,b+1))}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function clamp(v,mn,mx){return Math.max(mn,Math.min(mx,v))}
+function xpNeed(lv){return 40+lv*22}
+function lvSize(lv){return 14+lv*2.5}
+
+function recEvent(type,data){
+  replayLog.push({t:gt,type:type,...data});
+}
+
+function addKillFeed(killer,victim,action){
+  const feed=document.getElementById('killFeed');
+  const item=document.createElement('div');item.className='kf-item';
+  item.innerHTML='<span class="killer">'+killer+'</span> <span class="action">'+action+'</span> <span class="victim">'+victim+'</span>';
+  feed.appendChild(item);
+  setTimeout(()=>{item.style.opacity='0';setTimeout(()=>item.remove(),500)},4000);
+  while(feed.children.length>8)feed.removeChild(feed.firstChild);
+}
+
+// ===== DRAW PIXEL CHAR =====
+function drawPixelChar(px,py,size,angle,bodyColor,armorType,weaponType,level,isPlayer,isGuard){
+  const s=size/14,armor=ARMOR_COLORS[armorType],t=gt/20,walk=Math.sin(t*4)*2;
+  const isMoving=isPlayer&&player?(Math.abs(player.vx)>0.3||Math.abs(player.vy)>0.3):false;
+  X.save();X.translate(px,py);X.rotate(angle);
+  const ps=Math.max(2,Math.floor(PX*s));
+  function pb(x,y,w,h,c){X.fillStyle=c;X.fillRect(x*ps,y*ps,w*ps,h*ps)}
+  X.fillStyle='rgba(0,0,0,0.3)';X.beginPath();X.ellipse(0,7*ps,5*ps,2*ps,0,0,Math.PI*2);X.fill();
+  if(isGuard){X.globalAlpha=0.3+Math.sin(t*3)*0.15;pb(-5,-8,11,1,'#f44');X.globalAlpha=1}
+  const lo=isMoving?walk:0;
+  pb(-2,4+lo*0.3,2,3,armor.dark);pb(1,4-lo*0.3,2,3,armor.dark);
+  pb(-2,6+lo*0.3,2,1,'#444');pb(1,6-lo*0.3,2,1,'#444');
+  pb(-3,-1,7,6,armor.main);pb(-2,0,5,4,armor.light);pb(-3,-1,7,1,armor.dark);
+  if(armorType==='plate'){pb(-2,1,1,2,armor.light);pb(2,1,1,2,armor.light)}
+  else if(armorType==='chain'){for(let i=0;i<3;i++)pb(-2+i*2,2,1,1,armor.accent)}
+  else if(armorType==='gold'){pb(0,1,1,1,'#fff');pb(-1,2,1,1,'#fff');pb(1,2,1,1,'#fff')}
+  else if(armorType==='divine'){X.globalAlpha=0.3+Math.sin(t*3)*0.2;pb(-4,-2,9,8,armor.light);X.globalAlpha=1;pb(0,1,1,1,'#fff')}
+  pb(-2,-5,5,4,bodyColor);pb(0,-4,1,1,'#fff');pb(2,-4,1,1,'#fff');pb(1,-4,1,1,'#111');
+  pb(-2,-6,5,1,bodyColor);
+  if(armorType==='plate'||armorType==='gold'){pb(-2,-6,5,2,armor.main);if(armorType==='gold'){pb(0,-7,1,1,'#fff')}}
+  else if(armorType==='divine'){pb(-2,-6,5,2,armor.main);pb(0,-7,1,1,armor.light)}
+  const as=isMoving?walk*0.5:0;
+  pb(-4,0,1,3+as,bodyColor);pb(4,0,1,3-as,bodyColor);
+  if(weaponType==='sword'){pb(5,-2,1,6,'#ccc');pb(6,-2,1,5,'#888');pb(4,2,3,1,'#8B4513');pb(5,1,1,1,'#ffd700')}
+  else if(weaponType==='axe'){pb(5,-3,1,7,'#8B4513');pb(6,-4,3,4,'#aaa');pb(6,-4,1,4,'#666')}
+  else if(weaponType==='mace'){pb(5,-1,1,6,'#8B4513');pb(4,-3,3,3,'#999');pb(3,-3,1,1,'#555');pb(7,-3,1,1,'#555')}
+  else if(weaponType==='bow'){pb(5,-4,1,8,'#8B4513');pb(6,-3,1,6,'#ddd')}
+  else if(weaponType==='staff'){pb(5,-5,1,10,'#8B4513');pb(4,-6,3,2,'#9966ff');pb(5,-6,1,1,'#fff');X.globalAlpha=0.3+Math.sin(t*3)*0.2;pb(3,-7,5,4,'#ee88ff');X.globalAlpha=1}
+  else if(weaponType==='dagger'){pb(5,-1,1,4,'#ddd');pb(6,-1,1,3,'#aaa');pb(4,2,3,1,'#8B4513')}
+  else if(weaponType==='spear'){pb(5,-6,1,12,'#8B4513');pb(4,-7,3,2,'#aaa');pb(5,-8,1,1,'#ddd')}
+  else if(weaponType==='hammer'){pb(5,-1,1,6,'#8B4513');pb(3,-3,5,3,'#888');pb(4,-3,3,2,'#bbb')}
+  if(level>=10){X.globalAlpha=0.4+Math.sin(t*2)*0.2;pb(-4,-7,9,1,'#0ff');X.globalAlpha=1}
+  if(isPlayer&&player&&player.hitTimer>0){X.globalAlpha=0.5;X.fillStyle='#fff';X.fillRect(-5*ps,-7*ps,11*ps,14*ps);X.globalAlpha=1}
+  X.restore();
+}
+
+function drawCastle(city){
+  const cx=city.x,cy=city.y,t=gt/20;
+  let wm,wd,wl,rf,fc;
+  if(city.owner==='player'){wm='#4466aa';wd='#334488';wl='#5588cc';rf='#334488';fc='#0f0'}
+  else if(city.owner==='bot'){wm='#aa4444';wd='#883333';wl='#cc5555';rf='#883333';fc='#f44'}
+  else{wm='#888';wd='#666';wl='#aaa';rf='#666';fc='#ff0'}
+  X.save();X.translate(cx,cy);
+  const bw=50,bh=50;
+  X.fillStyle=wm;X.fillRect(-bw/2,-bh/2,bw,bh);
+  X.fillStyle=wd;X.fillRect(-bw/2,-bh/2,bw,4);X.fillRect(-bw/2,-bh/2,4,bh);
+  X.fillStyle=wl;X.fillRect(bw/2-4,-bh/2,4,bh);
+  for(let i=0;i<6;i++){X.fillStyle=i%2===0?wm:wd;X.fillRect(-bw/2+i*10,-bh/2-6,8,6)}
+  X.fillStyle='#2a1a0a';X.fillRect(-8,bh/2-20,16,20);
+  [[-bw/2-6,-bh/2-6],[bw/2-4,-bh/2-6],[-bw/2-6,bh/2-4],[bw/2-4,bh/2-4]].forEach(([tx,ty])=>{
+    X.fillStyle=wd;X.fillRect(tx,ty,10,10);X.fillStyle=rf;X.fillRect(tx-1,ty-4,12,4);X.fillStyle=fc;X.fillRect(tx+4,ty-10,2,6);
+  });
+  X.fillStyle='rgba(0,0,0,0.2)';X.fillRect(-bw/2+8,-bh/2+8,bw-16,bh-16);
+  const hp=city.hp/city.maxHp,bW=bw+20,bH=5;
+  X.fillStyle='rgba(0,0,0,0.6)';X.fillRect(-bW/2,-bh/2-14,bW,bH+2);
+  X.fillStyle=hp>0.5?'#0f0':hp>0.25?'#ff0':'#f44';X.fillRect(-bW/2,-bh/2-13,bW*Math.max(0,hp),bH);
+  X.fillStyle='#fff';X.font='bold 11px Courier New';X.textAlign='center';X.fillText(city.name,0,-bh/2-18);
+  X.fillStyle=fc;X.font='9px Courier New';
+  X.fillText(city.owner==='player'?'⚔️ Bạn':city.owner==='bot'?'💀 '+city.ownerBot:'🟡 Trung lập',0,bh/2+14);
+  if(city.guards.length>0){X.fillStyle='#f44';X.fillText('🛡️ '+city.guards.length,0,bh/2+26)}
+  if(capturingCity===city&&captureProgress>0){X.strokeStyle='#0af';X.lineWidth=3;X.beginPath();X.arc(0,0,45,-Math.PI/2,-Math.PI/2+(captureProgress/100)*Math.PI*2);X.stroke()}
+  X.restore();
+}
+
+// ===== CITY SYSTEM =====
+function createCities(){
+  cities=[];
+  const pos=[{x:800,y:2000,name:'Thánh Đế'},{x:3200,y:2000,name:'Cổng Rồng'}];
+  pos.forEach((p,i)=>{
+    cities.push({x:p.x,y:p.y,name:p.name,owner:'neutral',ownerBot:null,hp:400,maxHp:400,guards:[],maxGuards:6,goldPerTick:3,spawnTimer:0,spawnRate:240,tier:2});
+  });
+}
+
+function spawnGuard(city){
+  if(city.guards.length>=city.maxGuards)return;
+  const lv=Math.max(1,Math.floor(player.level*0.7)+city.tier);
+  const cls=CLASSES[randint(0,CLASSES.length-1)];
+  const a=rand(0,Math.PI*2),d=rand(20,40);
+  city.guards.push({x:city.x+Math.cos(a)*d,y:city.y+Math.sin(a)*d,vx:0,vy:0,hp:cls.hp+lv*10,maxHp:cls.hp+lv*10,atk:cls.atk+lv,armor:Math.floor(lv*0.4),speed:cls.spd*0.8,level:lv,atkCD:0,atkSpeed:cls.atkSpeed,angle:a,weapon:cls.weapon,armorType:cls.armor,isPlayer:false,name:'Lính',color:'#4488cc',hitTimer:0,aiState:'patrol',aiTimer:0,wanderA:a,isRanged:WEAPON_TYPES[cls.weapon].ranged||false,range:WEAPON_TYPES[cls.weapon].range,isGuard:true,homeCity:city});
+}
+
+function captureCity(city){
+  city.owner='player';city.ownerBot=null;city.hp=city.maxHp;
+  city.guards=city.guards.filter(()=>false);
+  for(let i=0;i<3;i++)spawnGuard(city);
+  gold+=50;player.xp+=100;
+  while(player.xp>=xpNeed(player.level)&&player.level<MAX_LV){player.xp-=xpNeed(player.level);levelUp()}
+  addParticles(city.x,city.y,'#0f0',30,5);SFX.capture();
+  notify('🏰 '+city.name+' đã bị chiếm! +50💰');
+  recEvent('capture',{city:city.name,player:'Bạn'});
+  addKillFeed('Bạn',city.name,'chiếm thành');
+}
+
+function destroyCity(city){
+  city.owner='neutral';city.ownerBot=null;city.hp=Math.floor(city.maxHp*0.5);city.guards=[];
+  addParticles(city.x,city.y,'#f44',25,5);SFX.destroy();
+  notify('💥 '+city.name+' phá hủy!');
+  recEvent('destroy',{city:city.name});
+  addKillFeed(city.name,'bị phá hủy','');
+}
+
+// ===== GAME INIT =====
+function init(){
+  initAudio();
+  replayLog=[];gt=0;
+  player={x:MW/2+rand(-200,200),y:MH/2+rand(-200,200),vx:0,vy:0,hp:playerClass.hp,maxHp:playerClass.hp,atk:playerClass.atk,armor:0,speed:playerClass.spd,level:1,xp:0,kills:0,atkCD:0,atkSpeed:25,angle:0,weapon:playerClass.weapon,armorType:playerClass.armor,isPlayer:true,name:'Bạn',color:playerClass.color,hitTimer:0,boostTimer:0,stamina:100,maxStamina:100,gearBonus:0,isRanged:WEAPON_TYPES[playerClass.weapon].ranged||false,range:WEAPON_TYPES[playerClass.weapon].range};
+  bots=[];orbs=[];projectiles=[];particles=[];chests=[];dmgNums=[];
+  gold=0;capturingCity=null;captureProgress=0;spawnT=0;orbT=0;
+  createCities();
+  for(let i=0;i<250;i++)spawnOrb();for(let i=0;i<50;i++)spawnOrb(1);for(let i=0;i<12;i++)spawnOrb(2);
+  for(let i=0;i<15;i++)chests.push(makeChest());
+  for(let i=0;i<10;i++)bots.push(makeBot(randint(1,8)));for(let i=0;i<5;i++)bots.push(makeBot(randint(9,18)));
+  document.getElementById('startScreen').style.display='none';
+  document.getElementById('deathScreen').style.display='none';
+  document.getElementById('replayOverlay').style.display='none';
+  C.classList.add('active');
+  ['ui','xpBar','stamina','lb','goldDisplay','cityCount'].forEach(id=>document.getElementById(id).style.display='block');
+  document.getElementById('killFeed').innerHTML='';
+  gameRunning=true;
+  recEvent('start',{class:playerClass.id});
+  SFX.ambient();
+  setInterval(()=>{if(gameRunning)SFX.ambient()},8000);
+}
+
+function spawnOrb(tier){
+  const cols=['#4f8','#0af','#f80','#f4f'],xpArr=[8,20,55,130],rArr=[5,8,12,16],t=tier||0;
+  orbs.push({x:rand(80,MW-80),y:rand(80,MH-80),r:rArr[t],color:cols[t],xp:xpArr[t],tier:t,pulse:rand(0,6.28)});
+}
+function makeChest(tier){
+  const tiers=['wooden','iron','gold','divine'],cols=['#8b6914','#aaa','#ffd700','#cc44ff'],t=tier!=null?tier:randint(0,3);
+  return{x:rand(200,MW-200),y:rand(200,MH-200),tier:t,name:tiers[t],color:cols[t],pulse:0,got:false};
+}
+function makeBot(lv){
+  const cls=CLASSES[randint(0,CLASSES.length-1)],lv2=lv||randint(1,Math.min(MAX_LV,player.level+3));
+  const side=randint(0,3);let x,y;
+  if(side===0){x=rand(50,MW-50);y=50}else if(side===1){x=MW-50;y=rand(50,MH-50)}else if(side===2){x=rand(50,MW-50);y=MH-50}else{x=50;y=rand(50,MH-50)}
+  return{x,y,vx:0,vy:0,hp:cls.hp+lv2*14,maxHp:cls.hp+lv2*14,atk:cls.atk+lv2*2,armor:Math.floor(lv2*0.5),speed:cls.spd+lv2*0.02,level:lv2,xp:0,kills:0,atkCD:0,atkSpeed:cls.atkSpeed,angle:0,weapon:cls.weapon,armorType:cls.armor,isPlayer:false,name:BOT_NAMES[randint(0,BOT_NAMES.length-1)],color:cls.color,hitTimer:0,aiState:'wander',aiTimer:0,wanderA:rand(0,6.28),isRanged:WEAPON_TYPES[cls.weapon].ranged||false,range:WEAPON_TYPES[cls.weapon].range,gearBonus:0};
+}
+function addParticles(x,y,color,n,spd){for(let i=0;i<n;i++){const a=rand(0,6.28),s=rand(1,spd||4);particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rand(15,35),color,r:rand(2,5)})}}
+function addDmg(x,y,txt,color){dmgNums.push({x,y,text:String(Math.floor(txt)),color:color||'#fff',life:45,vy:-2})}
+function notify(txt){const el=document.getElementById('notify');el.textContent=txt;el.style.opacity='1';setTimeout(()=>el.style.opacity='0',2500)}
+
+function collectGear(name){
+  const bonus={wooden:2,iron:5,gold:10,divine:20}[name]||2;
+  player.gearBonus+=bonus;player.maxHp+=bonus*2;player.hp=Math.min(player.hp+bonus*2,player.maxHp);
+  player.atk+=Math.floor(bonus*0.5);player.armor+=Math.floor(bonus*0.3);
+  SFX.chest();notify('📦 '+name.toUpperCase()+'! +'+bonus);
+  recEvent('chest',{name:name,bonus:bonus});
+}
+function levelUp(){
+  player.level++;player.maxHp+=16;player.hp=Math.min(player.hp+35,player.maxHp);
+  player.atk+=3;player.speed+=0.03;player.armor+=1;
+  SFX.levelUp();notify('⬆ Level '+player.level+'!');
+  addParticles(player.x,player.y,'#ffd700',25,5);
+  recEvent('levelUp',{level:player.level});
+}
+function botLvlUp(b){b.level++;b.maxHp+=10;b.hp=Math.min(b.hp+20,b.maxHp);b.atk+=2;b.speed+=0.02;b.armor+=1}
+
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' ')e.preventDefault()});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
+C.addEventListener('mousedown',()=>{mouseDown=true});
+C.addEventListener('mouseup',()=>{mouseDown=false});
+C.addEventListener('mousemove',e=>{mouseX=e.clientX;mouseY=e.clientY});
+C.addEventListener('contextmenu',e=>e.preventDefault());
+
+// ===== UPDATE =====
+function update(){
+  if(!gameRunning||!player)return;
+  gt++;
+  camX=player.x-W/2;camY=player.y-H/2;
+  player.angle=Math.atan2(mouseY+camY-player.y,mouseX+camX-player.x);
+
+  let dx=0,dy=0;
+  if(keys['w']||keys['arrowup'])dy=-1;if(keys['s']||keys['arrowdown'])dy=1;
+  if(keys['a']||keys['arrowleft'])dx=-1;if(keys['d']||keys['arrowright'])dx=1;
+  if(keys[' ']){if(player.stamina>0){player.boostTimer=20;player.stamina=Math.max(0,player.stamina-1.5)}}else{player.stamina=Math.min(player.maxStamina,player.stamina+0.5)}
+  const spdM=player.boostTimer>0?1.8:1;if(player.boostTimer>0)player.boostTimer--;
+  if(dx||dy){const len=Math.hypot(dx,dy);dx/=len;dy/=len;player.vx+=(dx*player.speed*spdM-player.vx)*0.3;player.vy+=(dy*player.speed*spdM-player.vy)*0.3}else{player.vx*=0.85;player.vy*=0.85}
+  player.x+=player.vx;player.y+=player.vy;player.x=clamp(player.x,20,MW-20);player.y=clamp(player.y,20,MH-20);
+  if(player.atkCD>0)player.atkCD--;if(player.hitTimer>0)player.hitTimer--;
+
+  // City income
+  if(gt%120===0) cities.forEach(c=>{if(c.owner==='player'){gold+=c.goldPerTick}});
+  // Guard respawn
+  cities.forEach(c=>{if(c.owner!=='neutral'){c.spawnTimer++;if(c.spawnTimer>=c.spawnRate){c.spawnTimer=0;spawnGuard(c)}}});
+
+  // City capture check
+  capturingCity=null;captureProgress=0;
+  document.getElementById('cityInfo').style.display='none';
+  for(const city of cities){
+    if(dist(player,city)<80){
+      capturingCity=city;
+      document.getElementById('cityInfo').style.display='block';
+      document.getElementById('cityName').textContent='🏰 '+city.name;
+      document.getElementById('cityOwner').textContent=city.owner==='player'?'⚔️ Bạn':city.owner==='bot'?'💀 '+city.ownerBot:'🟡 Trung lập';
+      document.getElementById('cityGuards').textContent=city.guards.length+'/'+city.maxGuards;
+      document.getElementById('cityProg').style.width=(city.hp/city.maxHp*100)+'%';
+      document.getElementById('cityHint').textContent=city.owner==='neutral'?'⚔️ Đánh để chiếm!':city.owner==='bot'?'💀 Phá thành!':'✅ Thành của bạn! +'+city.goldPerTick+'💰';
+      break;
+    }
+  }
+
+  // Player attack
+  if(mouseDown&&player.atkCD<=0){
+    player.atkCD=player.atkSpeed;SFX.attack();
+    let hitGuard=false;
+    cities.forEach(city=>{city.guards.forEach(g=>{
+      if(dist(player,g)<player.range+lvSize(g.level)*0.5&&!hitGuard){
+        const ad=Math.abs(Math.atan2(g.y-player.y,g.x-player.x)-player.angle);
+        if(ad<1.2||ad>Math.PI*2-1.2){
+          const dmg=Math.max(1,player.atk+player.gearBonus-g.armor);
+          g.hp-=dmg;g.hitTimer=10;addDmg(g.x,g.y-g.level*2,dmg,'#ff4');addParticles(g.x,g.y,player.color,5);SFX.hit();hitGuard=true;
+          if(g.hp<=0){
+            city.guards.splice(city.guards.indexOf(g),1);player.xp+=xpNeed(g.level)/2;
+            while(player.xp>=xpNeed(player.level)&&player.level<MAX_LV){player.xp-=xpNeed(player.level);levelUp()}
+            addParticles(g.x,g.y,'#f44',12,4);city.hp-=10;
+            recEvent('guardKill',{city:city.name,guard:city.guards.length});
+            if(city.hp<=0)destroyCity(city);
+          }
+        }
+      }
+    })});
+    if(!hitGuard){
+      if(player.isRanged){projectiles.push({x:player.x+Math.cos(player.angle)*20,y:player.y+Math.sin(player.angle)*20,vx:Math.cos(player.angle)*7,vy:Math.sin(player.angle)*7,dmg:player.atk+player.gearBonus,owner:player,life:50,r:5,color:player.color})}
+      else{bots.forEach(e=>{if(dist(player,e)<player.range+lvSize(e.level)*0.5){const ad=Math.abs(Math.atan2(e.y-player.y,e.x-player.x)-player.angle);if(ad<1.2||ad>Math.PI*2-1.2){const dmg=Math.max(1,player.atk+player.gearBonus-e.armor);e.hp-=dmg;e.hitTimer=10;addDmg(e.x,e.y-e.level*2,dmg,'#ff4');addParticles(e.x,e.y,player.color,5);SFX.hit();if(e.hp<=0)botKilled(e)}}})}
+      addParticles(player.x+Math.cos(player.angle)*player.range*0.5,player.y+Math.sin(player.angle)*player.range*0.5,player.color,3,2);
+    }
+    // Damage city
+    if(capturingCity&&capturingCity.owner!=='player'){
+      const city=capturingCity;
+      if(dist(player,city)<80){
+        const dmg=Math.max(1,player.atk+player.gearBonus*0.5);city.hp-=dmg;
+        addParticles(city.x+rand(-20,20),city.y+rand(-20,20),'#ff4',3,2);
+        if(city.hp<=0)captureCity(city);
+      }
+    }
+  }
+
+  if(keys['e']){keys['e']=false;chests.forEach(c=>{if(!c.got&&dist(player,c)<60){c.got=true;collectGear(c.name);addParticles(c.x,c.y,c.color,15,4)}})}
+  for(let i=orbs.length-1;i>=0;i--){const o=orbs[i];o.pulse+=0.05;if(dist(player,o)<lvSize(player.level)*1.5+o.r){player.xp+=o.xp;addParticles(o.x,o.y,o.color,4,2);orbs.splice(i,1);while(player.xp>=xpNeed(player.level)&&player.level<MAX_LV){player.xp-=xpNeed(player.level);levelUp()}}}
+  chests.forEach(c=>{if(!c.got&&dist(player,c)<50){c.got=true;collectGear(c.name);addParticles(c.x,c.y,c.color,12,3)}});
+  orbT++;if(orbT>30){orbT=0;if(orbs.length<400){spawnOrb();if(Math.random()<0.3)spawnOrb(1);if(Math.random()<0.05)spawnOrb(2)}}
+
+  // Bots
+  bots.forEach(b=>{
+    if(b.hitTimer>0)b.hitTimer--;if(b.atkCD>0)b.atkCD--;
+    if(gt%90===0&&b.hp<b.maxHp)b.hp=Math.min(b.maxHp,b.hp+1);
+    const dp=dist(b,player);b.aiTimer++;
+    if(b.aiState==='wander'){if(b.aiTimer>60||dp<250){b.aiState=dp<250?'chase':'wander';b.aiTimer=0}b.wanderA+=rand(-0.2,0.2);b.x+=Math.cos(b.wanderA)*b.speed*0.6;b.y+=Math.sin(b.wanderA)*b.speed*0.6}
+    else if(b.aiState==='chase'){if(dp>400){b.aiState='wander';b.aiTimer=0}const a=Math.atan2(player.y-b.y,player.x-b.x);b.angle=a;b.x+=Math.cos(a)*b.speed;b.y+=Math.sin(a)*b.speed;if(dp<b.range+lvSize(player.level)*0.4&&b.atkCD<=0){b.atkCD=b.atkSpeed;const dmg=Math.max(1,b.atk-player.armor-player.gearBonus);player.hp-=dmg;player.hitTimer=8;addDmg(player.x,player.y-player.level*2,dmg,'#f44');SFX.hurt();if(player.hp<=0)die()}}
+    else if(b.aiState==='flee'){const a=Math.atan2(b.y-player.y,b.x-player.x);b.x+=Math.cos(a)*b.speed*1.2;b.y+=Math.sin(a)*b.speed*1.2;if(dp>400||b.hp>b.maxHp*0.5){b.aiState='wander';b.aiTimer=0}}
+    b.x=clamp(b.x,20,MW-20);b.y=clamp(b.y,20,MH-20);
+    if(gt%10===0){for(let i=orbs.length-1;i>=0;i--){if(dist(b,orbs[i])<lvSize(b.level)){b.xp+=orbs[i].xp;orbs.splice(i,1);while(b.xp>=xpNeed(b.level)&&b.level<MAX_LV){b.xp-=xpNeed(b.level);botLvlUp(b)}break}}}
+    if(b.hp<b.maxHp*0.3&&b.level<player.level)b.aiState='flee';
+  });
+
+  // Guard AI
+  cities.forEach(city=>{city.guards.forEach(g=>{
+    if(g.hitTimer>0)g.hitTimer--;if(g.atkCD>0)g.atkCD--;
+    const dp=dist(g,player);g.aiTimer++;
+    if(dp<150){const a=Math.atan2(player.y-g.y,player.x-g.x);g.angle=a;if(dp<g.range+lvSize(player.level)*0.4&&g.atkCD<=0){g.atkCD=g.atkSpeed;const dmg=Math.max(1,g.atk-player.armor-player.gearBonus);player.hp-=dmg;player.hitTimer=8;addDmg(player.x,player.y-player.level*2,dmg,'#f80');SFX.hurt();if(player.hp<=0)die()}if(dp>g.range*0.8){g.x+=Math.cos(a)*g.speed*0.8;g.y+=Math.sin(a)*g.speed*0.8}}
+    else{g.wanderA+=rand(-0.1,0.1);const hd=dist(g,city);if(hd>60){const a2=Math.atan2(city.y-g.y,city.x-g.x);g.x+=Math.cos(a2)*g.speed*0.5;g.y+=Math.sin(a2)*g.speed*0.5}else{g.x+=Math.cos(g.wanderA)*g.speed*0.3;g.y+=Math.sin(g.wanderA)*g.speed*0.3}}
+    g.x=clamp(g.x,20,MW-20);g.y=clamp(g.y,20,MH-20);
+  })});
+
+  // Bot vs Bot
+  for(let i=0;i<bots.length;i++){for(let j=i+1;j<bots.length;j++){const a=bots[i],b2=bots[j];if(dist(a,b2)<50){if(a.atkCD<=0){a.atkCD=a.atkSpeed;const dmg=Math.max(1,a.atk-b2.armor);b2.hp-=dmg;b2.hitTimer=8;if(b2.hp<=0)botKillBot(a,b2)}if(b2.atkCD<=0){b2.atkCD=b2.atkSpeed;const dmg=Math.max(1,b2.atk-a.armor);a.hp-=dmg;a.hitTimer=8;if(a.hp<=0)botKillBot(b2,a)}}}}
+
+  // Projectiles
+  projectiles.forEach(p=>{
+    p.x+=p.vx;p.y+=p.vy;p.life--;
+    if(p.owner===player){
+      for(let i=bots.length-1;i>=0;i--){const e=bots[i];if(dist(p,e)<lvSize(e.level)+p.r){const dmg=Math.max(1,p.dmg-e.armor);e.hp-=dmg;e.hitTimer=10;addDmg(e.x,e.y-e.level*2,dmg,'#ff4');addParticles(e.x,e.y,p.color,5);SFX.hit();p.life=0;if(e.hp<=0)botKilled(e);break}}
+      cities.forEach(city=>{city.guards.forEach(g=>{if(p.life>0&&dist(p,g)<lvSize(g.level)+p.r){const dmg=Math.max(1,p.dmg-g.armor);g.hp-=dmg;g.hitTimer=10;addDmg(g.x,g.y-g.level*2,dmg,'#ff4');p.life=0;if(g.hp<=0){city.guards.splice(city.guards.indexOf(g),1);player.xp+=xpNeed(g.level)/2;while(player.xp>=xpNeed(player.level)&&player.level<MAX_LV){player.xp-=xpNeed(player.level);levelUp()}city.hp-=10;recEvent('guardKill',{city:city.name});if(city.hp<=0)destroyCity(city)}})})});
+    }
+  });
+  projectiles=projectiles.filter(p=>p.life>0&&p.x>-100&&p.x<MW+100&&p.y>-100&&p.y<MH+100);
+  particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=0.95;p.vy*=0.95;p.life--});particles=particles.filter(p=>p.life>0);
+  dmgNums.forEach(d=>{d.y+=d.vy;d.vy-=0.03;d.life--});dmgNums=dmgNums.filter(d=>d.life>0);
+
+  spawnT++;if(bots.length<15+Math.floor(player.level/3)&&spawnT>60){spawnT=0;bots.push(makeBot())}
+  if(gt%300===0&&chests.length<25){const t=Math.random()<0.05?3:Math.random()<0.2?2:Math.random()<0.5?1:0;chests.push(makeChest(t))}
+}
+
+function botKilled(e){
+  player.kills++;player.xp+=xpNeed(e.level);
+  while(player.xp>=xpNeed(player.level)&&player.level<MAX_LV){player.xp-=xpNeed(player.level);levelUp()}
+  for(let i=0;i<5+e.level;i++)orbs.push({x:e.x+rand(-40,40),y:e.y+rand(-40,40),r:5,color:'#4f8',xp:8,tier:0,pulse:rand(0,6.28)});
+  if(Math.random()<0.25)chests.push(makeChest());
+  addParticles(e.x,e.y,'#f44',20,5);SFX.kill();
+  const idx=bots.indexOf(e);if(idx!==-1)bots.splice(idx,1);
+  gold+=5;
+  recEvent('kill',{killer:'Bạn',victim:e.name,victimLv:e.level});
+  addKillFeed('Bạn',e.name,'giết');
+  if(e.level>player.level)notify('💀 Hạ '+e.name+' (Lv.'+e.level+')!');
+}
+function botKillBot(k,v){
+  k.kills++;k.xp+=xpNeed(v.level);while(k.xp>=xpNeed(k.level)&&k.level<MAX_LV){k.xp-=xpNeed(k.level);botLvlUp(k)}
+  for(let i=0;i<3+v.level;i++)orbs.push({x:v.x+rand(-40,40),y:v.y+rand(-40,40),r:5,color:'#4f8',xp:8,tier:0,pulse:rand(0,6.28)});
+  addParticles(v.x,v.y,v.color,15,4);SFX.kill();
+  const idx=bots.indexOf(v);if(idx!==-1)bots.splice(idx,1);
+  recEvent('kill',{killer:k.name,victim:v.name});
+  addKillFeed(k.name,v.name,'giết');
+}
+
+function die(){
+  gameRunning=false;SFX.death();C.classList.remove('active');
+  const citiesOwned=cities.filter(c=>c.owner==='player').length;
+  document.getElementById('dStats').innerHTML='Cấp <b>'+player.level+'</b> | Mạng <b>'+player.kills+'</b> | Gold <b>'+gold+'</b> | Thành <b>'+citiesOwned+'/2</b>';
+  document.getElementById('deathScreen').style.display='flex';
+  ['ui','xpBar','stamina','lb','goldDisplay','cityCount','cityInfo'].forEach(id=>document.getElementById(id).style.display='none');
+  recEvent('death',{level:player.level,kills:player.kills});
+}
+
+// ===== DRAW =====
+function draw(){
+  X.clearRect(0,0,W,H);
+  if(!player||!gameRunning)return;
+  X.save();X.translate(-camX,-camY);
+  X.fillStyle='#1a1a2e';X.fillRect(0,0,MW,MH);
+  X.strokeStyle='rgba(255,255,255,0.03)';X.lineWidth=1;
+  const gs=100,sx=Math.floor(camX/gs)*gs,sy=Math.floor(camY/gs)*gs;
+  for(let x=sx;x<camX+W+gs;x+=gs){X.beginPath();X.moveTo(x,camY);X.lineTo(x,camY+H);X.stroke()}
+  for(let y=sy;y<camY+H+gs;y+=gs){X.beginPath();X.moveTo(camX,y);X.lineTo(camX+W,y);X.stroke()}
+  X.strokeStyle='#f44';X.lineWidth=4;X.strokeRect(0,0,MW,MH);
+  orbs.forEach(o=>{const sz=Math.sin(o.pulse)*1.5;X.globalAlpha=0.7+Math.sin(o.pulse)*0.2;X.beginPath();X.arc(o.x,o.y,o.r+sz,0,6.28);X.fillStyle=o.color;X.fill();X.globalAlpha=1});
+  chests.forEach(c=>{if(c.got)return;c.pulse+=0.04;const sz=Math.sin(c.pulse)*2,s=14+sz;X.fillStyle=c.color;X.fillRect(c.x-s,c.y-s,s*2,s*2);X.fillStyle='#ffd700';X.fillRect(c.x-2,c.y-2,4,4);X.shadowColor=c.color;X.shadowBlur=12;X.strokeStyle=c.color;X.lineWidth=1;X.strokeRect(c.x-s-1,c.y-s-1,s*2+2,s*2+2);X.shadowBlur=0});
+  cities.forEach(city=>drawCastle(city));
+  const all=[player,...bots,...cities.flatMap(c=>c.guards)].sort((a,b)=>lvSize(a.level)-lvSize(b.level));
+  all.forEach(e=>{
+    drawPixelChar(e.x,e.y,lvSize(e.level),e.angle,e.color,e.armorType,e.weapon,e.level,e.isPlayer,e.isGuard);
+    const s=lvSize(e.level),bw=s*2.2,bh=4,by=e.y-s-14;
+    X.fillStyle='rgba(0,0,0,0.6)';X.fillRect(e.x-bw/2-1,by-1,bw+2,bh+2);
+    const hp=e.hp/e.maxHp;X.fillStyle=hp>0.5?'#0f0':hp>0.25?'#ff0':'#f44';
+    X.fillRect(e.x-bw/2,by,bw*Math.max(0,hp),bh);
+    X.fillStyle=e.isPlayer?'#0f0':e.isGuard?'#f80':'#fff';
+    X.font=(e.isPlayer?'bold ':'')+' 11px Courier New';X.textAlign='center';
+    X.fillText((e.isPlayer?'⚔ ':e.isGuard?'🛡️ ':'')+e.name+' ['+e.level+']',e.x,e.y-s-18);
+  });
+  projectiles.forEach(p=>{X.fillStyle=p.color;X.shadowColor=p.color;X.shadowBlur=6;X.fillRect(p.x-3,p.y-3,6,6);X.shadowBlur=0});
+  particles.forEach(p=>{X.globalAlpha=p.life/35;X.fillStyle=p.color;X.fillRect(p.x-p.r/2,p.y-p.r/2,p.r*(p.life/35),p.r*(p.life/35))});X.globalAlpha=1;
+  dmgNums.forEach(d=>{X.globalAlpha=d.life/45;X.fillStyle=d.color;X.font='bold 14px Courier New';X.textAlign='center';X.fillText(d.text,d.x,d.y)});X.globalAlpha=1;
+  X.restore();
+  document.getElementById('hpFill').style.width=(player.hp/player.maxHp*100)+'%';
+  document.getElementById('hpText').textContent='HP '+Math.floor(player.hp)+'/'+Math.floor(player.maxHp);
+  document.getElementById('sLv').textContent=player.level;
+  document.getElementById('sAtk').textContent=player.atk+player.gearBonus;
+  document.getElementById('sDef').textContent=player.armor+player.gearBonus;
+  document.getElementById('sKills').textContent=player.kills;
+  document.getElementById('xpFill').style.width=(player.xp/xpNeed(player.level)*100)+'%';
+  document.getElementById('xpText').textContent=player.xp+'/'+xpNeed(player.level)+' XP | Lv.'+player.level;
+  document.getElementById('stFill').style.width=(player.stamina/player.maxStamina*100)+'%';
+  document.getElementById('goldVal').textContent=gold;
+  document.getElementById('cityVal').textContent=cities.filter(c=>c.owner==='player').length;
+  const all2=[{name:'Bạn',level:player.level,isPlayer:true},...bots.map(b=>({name:b.name,level:b.level,isPlayer:false}))];
+  all2.sort((a,b)=>b.level-a.level);
+  document.getElementById('lbList').innerHTML=all2.slice(0,8).map((e,i)=>'<li class="'+(e.isPlayer?'me':'')+'"><span class="r">'+(i+1)+'.</span><span class="n">'+(e.isPlayer?'⚔ ':'')+e.name+'</span><span class="l">Lv.'+e.level+'</span></li>').join('');
+}
+
+// ===== REPLAY PLAYER =====
+function startReplay(){
+  if(replayLog.length===0)return;
+  replayPlaying=true;replayPaused=false;replaySpeed=1;replayIdx=0;replayTime=0;
+  document.getElementById('deathScreen').style.display='none';
+  document.getElementById('replayOverlay').style.display='flex';
+  document.getElementById('replayEvents').innerHTML='';
+  // Replay state
+  replayData={
+    pos:{x:MW/2,y:MH/2},angle:0,hp:100,maxHp:100,level:1,
+    bots:[],orbs:[],particles:[],cities:JSON.parse(JSON.stringify(cities.map(c=>({x:c.x,y:c.y,name:c.name,owner:'neutral',hp:c.maxHp,maxHp:c.maxHp})))),
+    events:[]
+  };
+  replayIdx=0;replayTime=0;
+}
+function updateReplay(){
+  if(!replayPlaying||replayPaused)return;
+  replayTime+=replaySpeed;
+  // Process events up to current time
+  while(replayIdx<replayLog.length&&replayLog[replayIdx].t<=replayTime){
+    const ev=replayLog[replayIdx];replayIdx++;
+    // Show event
+    const div=document.createElement('div');div.className='re';
+    const sec=Math.floor(ev.t/60);const min=Math.floor(sec/60);const tStr=min+':'+String(sec%60).padStart(2,'0');
+    div.innerHTML='<span class="t">['+tStr+']</span> '+formatEvent(ev);
+    document.getElementById('replayEvents').appendChild(div);
+    document.getElementById('replayEvents').scrollTop=99999;
+    setTimeout(()=>{div.style.opacity='0.3'},3000);
+  }
+  // Update progress
+  const maxT=replayLog.length>0?replayLog[replayLog.length-1].t:1;
+  document.getElementById('replayProgFill').style.width=(replayTime/maxT*100)+'%';
+  const curSec=Math.floor(replayTime/60);const maxSec=Math.floor(maxT/60);
+  document.getElementById('replayTime').textContent=Math.floor(curSec/60)+':'+String(curSec%60).padStart(2,'0')+' / '+Math.floor(maxSec/60)+':'+String(maxSec%60).padStart(2,'0');
+  document.getElementById('replaySpeed').textContent=replaySpeed+'x';
+  if(replayTime>=maxT){replayPlaying=false;document.getElementById('rpPlayPause').textContent='▶ Replay'}
+}
+function formatEvent(ev){
+  switch(ev.type){
+    case'start':return'🎮 Ván đấu bắt đầu ('+ev.class+')';
+    case'kill':return'💀 <span class="killer">'+ev.killer+'</span> giết <span class="victim">'+ev.victim+'</span>'+(ev.victimLv?' (Lv.'+ev.victimLv+')':'');
+    case'capture':return'🏰 '+ev.player+' chiếm '+ev.city;
+    case'destroy':return'💥 '+ev.city+' bị phá hủy';
+    case'levelUp':return'⬆ Level '+ev.level;
+    case'chest':return'📦 Nhặt rương '+ev.name;
+    case'guardKill':return'🛡️ Lính '+ev.city+' bị tiêu diệt';
+    case'death':return'☠ Đã ngã ở Level '+ev.level;
+    default:return ev.type;
+  }
+}
+
+document.getElementById('rpPlayPause').onclick=()=>{replayPaused=!replayPaused;document.getElementById('rpPlayPause').textContent=replayPaused?'▶ Play':'⏸ Pause'};
+document.getElementById('rpSlow').onclick=()=>{replaySpeed=0.5};
+document.getElementById('rpNormal').onclick=()=>{replaySpeed=1};
+document.getElementById('rpFast').onclick=()=>{replaySpeed=3};
+document.getElementById('rpExit').onclick=()=>{replayPlaying=false;document.getElementById('replayOverlay').style.display='none';document.getElementById('deathScreen').style.display='flex'};
+
+function loop(){
+  if(replayPlaying)updateReplay();
+  else if(gameRunning&&player){update();draw()}
+  requestAnimationFrame(loop);
+}
+
+const cl=document.getElementById('classList');
+CLASSES.forEach((c,i)=>{const d=document.createElement('div');d.className='cls'+(i===0?' sel':'');d.innerHTML='<div class="ico">'+c.icon+'</div><div class="nm">'+c.name+'</div><div class="ds">'+c.desc+'</div><div class="st">HP:'+c.hp+' ATK:'+c.atk+' SPD:'+c.spd+'</div>';d.onclick=()=>{document.querySelectorAll('.cls').forEach(e=>e.classList.remove('sel'));d.classList.add('sel');selIdx=i;playerClass=c};cl.appendChild(d)});
+document.getElementById('playBtn').onclick=()=>{playerClass=CLASSES[selIdx];init()};
+document.getElementById('retryBtn').onclick=()=>init();
+document.getElementById('replayBtn').onclick=()=>startReplay();
+['ui','xpBar','stamina','lb','goldDisplay','cityCount'].forEach(id=>document.getElementById(id).style.display='none');
+try{loop()}catch(e){console.error('Game loop error:',e)}
+</script>
+</body>
+</html>

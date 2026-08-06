@@ -119,6 +119,7 @@
   </style>
 </head>
 <body>
+
   <div id="app">
     <canvas id="hub"></canvas>
     <div id="title-pill">🎮 tomogaming</div>
@@ -135,6 +136,51 @@
 
   <script>
     const games = [
+      {
+        title: 'Pixel Zone',
+        icon: '🧟',
+        accent: '#44cc44',
+        roof: '#228822',
+        description: 'Sinh tồn — diệt zombie, lên cấp, sống sót qua các wave!',
+        url: 'games/zombie.html',
+        external: false,
+      },
+      {
+        title: 'Pixel Film',
+        icon: '🎬',
+        accent: '#ff44aa',
+        roof: '#aa2266',
+        description: 'Phim hoạt hình pixel — hành động, cảm xúc, ánh sáng!',
+        url: 'games/pixel-film.html',
+        external: false,
+      },
+      {
+        title: 'Birthday 3D',
+        icon: '🎂',
+        accent: '#ff4d6d',
+        roof: '#b02a45',
+        description: 'Món quà sinh nhật 3D tương tác — mở quà, pháo hoa, bóng bay!',
+        url: 'games/birthday-3d.html',
+        external: false,
+      },
+      {
+        title: 'Đá Banh 3D',
+        icon: '⚽',
+        accent: '#44cc44',
+        roof: '#228822',
+        description: 'Đá banh 3D — 6vs6, sút gôn, ghi bàn!',
+        url: 'games/soccer.html',
+        external: false,
+      },
+      {
+        title: 'Pixel Bida',
+        icon: '🎱',
+        accent: '#44cc44',
+        roof: '#228822',
+        description: 'Bida pixel — đánh bi, ăn điểm, đấu AI!',
+        url: 'games/bida.html',
+        external: false,
+      },
       {
         title: 'Totomo Mario',
         icon: '🍄',
@@ -153,6 +199,7 @@
         url: 'games/project-titan.html',
         external: false,
       },
+
     ];
 
     const canvas = document.getElementById('hub');

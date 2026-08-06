@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Pixel Football</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; background: #0a0a1a; image-rendering: pixelated; }
+    canvas { display: block; image-rendering: pixelated; }
+
+    #ui {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+    }
+    #sb {
+      position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(0,0,0,0.75); padding: 4px 16px; border-radius: 10px;
+      border: 2px solid rgba(255,255,255,0.1);
+    }
+    #sb .s { font: 700 20px/1 monospace; min-width: 24px; text-align: center; }
+    #sb .h { color: #ff4444; } #sb .a { color: #4488ff; }
+    #sb .vs { color: #555; font-size: 11px; }
+    #sb .tm { font: 600 11px/1 monospace; color: #ffd700; min-width: 38px; text-align: center; }
+
+    #ctrl {
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      font: 400 10px/1 monospace; color: rgba(255,255,255,0.25);
+      text-align: center;
+    }
+
+    #goal {
+      position: absolute; top: 35%; left: 50%; transform: translate(-50%, -50%);
+      font: 800 42px/1 monospace; color: #ffd700;
+      text-shadow: 0 0 30px rgba(255,215,0,0.4);
+      opacity: 0; transition: opacity 0.2s; pointer-events: none;
+    }
+    #goal.on { opacity: 1; }
+
+    #win {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.92); border: 3px solid #ffd700;
+      border-radius: 14px; padding: 20px 36px; text-align: center;
+      display: none; pointer-events: auto;
+    }
+    #win h2 { font: 800 24px/1 monospace; color: #ffd700; margin-bottom: 4px; }
+    #win p { color: #ccc; font-size: 13px; margin-bottom: 10px; font-family: monospace; }
+    #win button { background: #ffd700; color: #111; border: none; font: 700 13px/1 monospace; padding: 6px 20px; border-radius: 8px; cursor: pointer; }
+
+    #mini {
+      position: absolute; bottom: 34px; right: 8px;
+      width: 90px; height: 60px; border-radius: 6px;
+      border: 2px solid rgba(255,255,255,0.08);
+      background: rgba(0,0,0,0.5); pointer-events: none;
+    }
+
+    #stm {
+      position: absolute; bottom: 34px; left: 8px;
+      width: 70px; height: 5px; background: rgba(0,0,0,0.5);
+      border-radius: 3px; overflow: hidden; border: 1px solid rgba(255,255,255,0.06);
+    }
+    #stmf { height: 100%; width: 100%; background: #44cc44; border-radius: 3px; transition: width 0.1s; }
+    #stml { position: absolute; bottom: 42px; left: 8px; font: 600 7px/1 monospace; color: rgba(255,255,255,0.2); }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="ui">
+    <div id="sb">
+      <span class="s h" id="hs">0</span>
+      <span class="vs">vs</span>
+      <span class="s a" id="as">0</span>
+      <span class="tm" id="tm">00:00</span>
+    </div>
+    <div id="stml">STAMINA</div>
+    <div id="stm"><div id="stmf"></div></div>
+    <canvas id="mini"></canvas>
+    <div id="goal">⚽ GOAL!</div>
+    <div id="ctrl">WASD chạy · Click sút · Space sút gôn · Q chuyền · C đổi cam</div>
+    <div id="win">
+      <h2 id="wt">🏆 BẠN THẮNG!</h2>
+      <p id="ws"></p>
+      <button id="rb">CHƠI LẠI</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    let W, H, dpr;
+
+    function resize() {
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+    }
+    window.addEventListener('resize', resize);
+
+    // Field
+    let FW = 660, FH = 420;
+    const fl = () => (W - FW) / 2;
+    const ft = () => (H - FH) / 2;
+
+    // Ball
+    let ball = { x: FW/2, y: FH/2, vx: 0, vy: 0 };
+
+    // Players
+    function makeP(x, y, home, user = false) {
+      return { x, y, vx: 0, vy: 0, home, user, spd: 3.0 + (user ? 0.8 : 0), stm: 100, hx: x, hy: y, kickCD: 0, id: Math.random() };
+    }
+
+    const homePos = [
+      [26, FH/2], [80, FH/2-120], [80, FH/2+120], [80, FH/2],
+      [145, FH/2-65], [145, FH/2+65],
+      [225, FH/2-90], [225, FH/2+90], [225, FH/2],
+      [305, FH/2-80], [305, FH/2+80],
+    ];
+    const awayPos = [
+      [FW-26, FH/2], [FW-80, FH/2-120], [FW-80, FH/2+120], [FW-80, FH/2],
+      [FW-145, FH/2-65], [FW-145, FH/2+65],
+      [FW-225, FH/2-90], [FW-225, FH/2+90], [FW-225, FH/2],
+      [FW-305, FH/2-80], [FW-305, FH/2+80],
+    ];
+
+    const home = homePos.map(([px, py], i) => makeP(px, py, true, i === 5));
+    const away = awayPos.map(([px, py]) => makeP(px, py, false));
+    const all = [...home, ...away];
+    const user = home[5];
+
+    let hs = 0, as = 0, matchTime = 0, goalTimer = 0, running = true;
+    let cam = 0;
+
+    function resetB() { ball = { x: FW/2, y: FH/2, vx: 0, vy: 0 }; }
+
+    function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+    function kick(p, tx, ty, pow) {
+      const dx = tx - p.x, dy = ty - p.y;
+      const l = Math.hypot(dx, dy) || 1;
+      ball.vx = (dx / l) * pow;
+      ball.vy = (dy / l) * pow;
+    }
+
+    function shoot(p) {
+      const gx = p.home ? FW + 5 : -5;
+      kick(p, gx, FH/2 + (Math.random() - 0.5) * 80, 4.5 + Math.random());
+    }
+
+    function pass(p) {
+      const team = p.home ? home : away;
+      const t = team.filter(q => q !== p && dist(p, q) < 120);
+      if (t.length) { const q = t[Math.floor(Math.random() * t.length)]; kick(p, q.x, q.y, 3); }
+      else shoot(p);
+    }
+
+    // Input
+    const keys = {};
+    let mx = 0, my = 0, mdown = false;
+
+    window.addEventListener('keydown', e => {
+      keys[e.key.toLowerCase()] = true;
+      if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault();
+      if (e.key.toLowerCase() === 'c') cam = (cam + 1) % 3;
+    });
+    window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+    canvas.addEventListener('mousemove', e => { const r = canvas.getBoundingClientRect(); mx = (e.clientX - r.left) * (W / r.width) - fl(); my = (e.clientY - r.top) * (H / r.height) - ft(); });
+    canvas.addEventListener('mousedown', () => mdown = true);
+    canvas.addEventListener('mouseup', () => mdown = false);
+
+    // AI
+    function ai(p, dt) {
+      if (p.user || !running || goalTimer > 1) return;
+      const bd = dist(p, ball);
+      const dir = p.home ? 1 : -1;
+      const gx = p.home ? FW/2 : -FW/2;
+
+      let tx = p.hx, ty = p.hy;
+
+      const idx = home.indexOf(p) !== -1 ? home.indexOf(p) : away.indexOf(p);
+      const isGK = idx === 0;
+      const isDef = idx >= 1 && idx <= 3;
+      const isFwd = idx >= 7;
+
+      if (isGK) {
+        if (ball.x * dir > FW/2 - 60) { tx = p.hx + dir * 20; ty = ball.y * 0.5; }
+        if (bd < 20) { ball.vx = ball.vy = 0; ball.x = p.x + dir * 8; ball.y = p.y; kick(p, gx + dir * 50, FH/2, 2.5); }
+        go(p, tx, ty, dt);
+        return;
+      }
+
+      const team = p.home ? home : away;
+      const close = team.reduce((b, q) => { if (q === p || home.indexOf(q) === 0) return b; const d = dist(q, ball); return d < b.d ? { p: q, d } : b; }, { p: null, d: 999 });
+
+      if ((close.p === p || bd < 40) && bd < 200) {
+        tx = ball.x - dir * 4;
+        ty = ball.y;
+        if (bd < 15) {
+          ball.x += dir * 1.2;
+          ball.y += (ty - ball.y) * 0.05;
+          if (Math.abs(ball.x * dir) > FW/3 && bd < 12) shoot(p);
+          else if (Math.random() < 0.005) pass(p);
+        }
+      } else {
+        const bx = ball.x * dir;
+        if (isDef) { tx = p.hx + ball.x * 0.2; ty = ball.y * 0.4; }
+        else if (isFwd) { tx = p.hx + ball.x * 0.6; ty = ball.y * 0.3 + p.hy * 0.7; }
+        else { tx = p.hx + ball.x * 0.4; ty = ball.y * 0.5 + p.hy * 0.5; }
+      }
+
+      // Pressing
+      const opp = (p.home ? away : home).find(q => dist(q, ball) < 40);
+      if (opp && bd < 70) { tx = opp.x + (p.home ? -4 : 4); ty = opp.y; }
+
+      go(p, tx, ty, dt);
+    }
+
+    function go(p, tx, ty, dt) {
+      const dx = tx - p.x, dy = ty - p.y;
+      const l = Math.hypot(dx, dy) || 1;
+      const spd = p.spd * (p.stm / 100);
+      p.x += (dx / l) * spd * dt;
+      p.y += (dy / l) * spd * dt;
+      p.x = Math.max(8, Math.min(FW - 8, p.x));
+      p.y = Math.max(8, Math.min(FH - 8, p.y));
+      if (l > 5) p.stm = Math.max(0, p.stm - dt * 0.4);
+      else p.stm = Math.min(100, p.stm + dt * 1.2);
+    }
+
+    function update(dt) {
+      if (!running) return;
+      matchTime += dt;
+      const ts = Math.floor(matchTime);
+      document.getElementById('tm').textContent = `${Math.floor(ts/60)}:${String(ts%60).padStart(2,'0')}`;
+
+      if (goalTimer > 0) { goalTimer -= dt; if (goalTimer <= 0) document.getElementById('goal').classList.remove('on'); return; }
+
+      // User
+      if (user) {
+        let ux = 0, uy = 0;
+        if (keys['w'] || keys['arrowup']) uy = -1;
+        if (keys['s'] || keys['arrowdown']) uy = 1;
+        if (keys['a'] || keys['arrowleft']) ux = -1;
+        if (keys['d'] || keys['arrowright']) ux = 1;
+        if (ux || uy) { const l = Math.hypot(ux, uy); ux /= l; uy /= l; user.x += ux * user.spd * dt; user.y += uy * user.spd * dt; user.stm = Math.max(0, user.stm - dt * 0.6); }
+        else user.stm = Math.min(100, user.stm + dt * 1.8);
+        document.getElementById('stmf').style.width = user.stm + '%';
+        user.x = Math.max(8, Math.min(FW - 8, user.x));
+        user.y = Math.max(8, Math.min(FH - 8, user.y));
+
+        const bd = dist(user, ball);
+        if (mdown) {
+          if (bd < 35) kick(user, mx, my, Math.min(5, 2 + bd * 0.04));
+          else { const dx = mx - user.x, dy = my - user.y; const l = Math.hypot(dx, dy) || 1; user.x += (dx / l) * user.spd * 0.5 * dt; user.y += (dy / l) * user.spd * 0.5 * dt; }
+          mdown = false;
+        }
+        if (keys[' ']) { if (bd < 25) shoot(user); keys[' '] = false; }
+        if (keys['q']) { if (bd < 25) pass(user); keys['q'] = false; }
+        if (bd < 10) { ball.x += (user.home ? 1 : -1) * 0.8; ball.y += (user.y - ball.y) * 0.04; }
+      }
+
+      home.forEach(p => ai(p, dt));
+      away.forEach(p => ai(p, dt));
+
+      ball.x += ball.vx; ball.y += ball.vy;
+      ball.vx *= 0.96; ball.vy *= 0.96;
+
+      if (ball.x < 4 || ball.x > FW - 4) { ball.vx *= -0.35; ball.x = Math.max(4, Math.min(FW - 4, ball.x)); }
+      if (ball.y < 4 || ball.y > FH - 4) { ball.vy *= -0.45; ball.y = Math.max(4, Math.min(FH - 4, ball.y)); }
+
+      // Player-ball
+      for (const p of all) {
+        if (p === user) continue;
+        if (dist(p, ball) < 10) { ball.x += (p.x - ball.x) * 0.08; ball.y += (p.y - ball.y) * 0.08; }
+      }
+
+      // Goal
+      if (ball.x < -8) { hs++; document.getElementById('hs').textContent = hs; goalTimer = 2; document.getElementById('goal').classList.add('on'); resetB(); resetP(); }
+      if (ball.x > FW + 8) { as++; document.getElementById('as').textContent = as; goalTimer = 2; document.getElementById('goal').classList.add('on'); resetB(); resetP(); }
+
+      if (hs >= 5 || as >= 5) {
+        running = false;
+        document.getElementById('wt').textContent = hs > as ? '🏆 BẠN THẮNG!' : '😢 BẠN THUA!';
+        document.getElementById('ws').textContent = `${hs} - ${as}`;
+        document.getElementById('win').style.display = 'block';
+      }
+    }
+
+    function resetP() {
+      home.forEach((p, i) => { p.x = homePos[i][0]; p.y = homePos[i][1]; p.vx = p.vy = 0; });
+      away.forEach((p, i) => { p.x = awayPos[i][0]; p.y = awayPos[i][1]; p.vx = p.vy = 0; });
+    }
+
+    function draw() {
+      const f = fl(), t = ft();
+
+      // Background
+      ctx.fillStyle = '#0a0a1a'; ctx.fillRect(0, 0, W, H);
+
+      // Grass
+      ctx.fillStyle = '#2a5a2a'; ctx.fillRect(f, t, FW, FH);
+
+      // Stripes
+      for (let x = 0; x < FW; x += 24) {
+        ctx.fillStyle = (Math.floor(x / 24) % 2) ? '#2f5f2f' : '#2a5a2a';
+        ctx.fillRect(f + x, t, 24, FH);
+      }
+
+      // Lines (pixel)
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
+      ctx.strokeRect(f, t, FW, FH);
+      ctx.beginPath(); ctx.moveTo(f + FW/2, t); ctx.lineTo(f + FW/2, t + FH); ctx.stroke();
+
+      // Center circle
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.beginPath(); ctx.arc(f + FW/2, t + FH/2, 28, 0, Math.PI * 2); ctx.stroke();
+
+      // Boxes
+      ctx.strokeRect(f + 30, t + FH/2 - 75, 1, 150);
+      ctx.strokeRect(f + FW - 30, t + FH/2 - 75, 1, 150);
+      ctx.strokeRect(f + 65, t + FH/2 - 38, 1, 76);
+      ctx.strokeRect(f + FW - 65, t + FH/2 - 38, 1, 76);
+
+      // Goals
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(f - 6, t + FH/2 - 24, 6, 48);
+      ctx.fillRect(f + FW, t + FH/2 - 24, 6, 48);
+      // Posts
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(f - 2, t + FH/2 - 24, 2, 2);
+      ctx.fillRect(f - 2, t + FH/2 + 22, 2, 2);
+      ctx.fillRect(f + FW, t + FH/2 - 24, 2, 2);
+      ctx.fillRect(f + FW, t + FH/2 + 22, 2, 2);
+
+      // Ball
+      const bx = f + ball.x, by = t + ball.y;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx - 3, by - 3, 6, 6);
+      ctx.fillStyle = '#333333';
+      ctx.fillRect(bx - 1, by - 1, 2, 2);
+      ctx.fillRect(bx - 1, by - 1, 2, 2);
+
+      // Players
+      for (const p of all) {
+        const px = f + p.x, py = t + p.y;
+        const col = p.home ? '#ff4444' : '#4488ff';
+        const dark = p.home ? '#cc2222' : '#2266cc';
+
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(px - 5, py + 5, 10, 3);
+
+        // Body
+        ctx.fillStyle = col;
+        ctx.fillRect(px - 5, py - 6, 10, 12);
+
+        // Kit detail
+        ctx.fillStyle = dark;
+        ctx.fillRect(px - 3, py - 3, 6, 3);
+
+        // Arms
+        ctx.fillStyle = '#ffdbb8';
+        ctx.fillRect(px - 7, py - 2, 3, 5);
+        ctx.fillRect(px + 4, py - 2, 3, 5);
+        if (p.user) {
+          // Golden wristband
+          ctx.fillStyle = '#ffd700';
+          ctx.fillRect(px - 7, py, 3, 1);
+          ctx.fillRect(px + 4, py, 3, 1);
+        }
+
+        // Legs
+        ctx.fillStyle = '#222';
+        ctx.fillRect(px - 4, py + 6, 3, 5);
+        ctx.fillRect(px + 1, py + 6, 3, 5);
+
+        // Boots
+        ctx.fillStyle = '#111';
+        ctx.fillRect(px - 5, py + 10, 4, 2);
+        ctx.fillRect(px + 1, py + 10, 4, 2);
+
+        // Head
+        ctx.fillStyle = '#ffdbb8';
+        ctx.fillRect(px - 4, py - 10, 8, 6);
+
+        // Hair
+        ctx.fillStyle = p.home ? '#442200' : '#222';
+        ctx.fillRect(px - 4, py - 12, 8, 3);
+        if (Math.random() > 0.5) ctx.fillRect(px - 3, py - 13, 4, 1);
+
+        // User hat (captain band)
+        if (p.user) {
+          ctx.fillStyle = '#ffd700';
+          ctx.fillRect(px - 3, py - 12, 6, 1);
+        }
+
+        // GK different color
+        if (home.indexOf(p) === 0 || away.indexOf(p) === 0) {
+          ctx.fillStyle = '#ffdd00';
+          ctx.fillRect(px - 5, py - 6, 10, 12);
+          ctx.fillStyle = '#ccaa00';
+          ctx.fillRect(px - 3, py - 3, 6, 3);
+        }
+      }
+
+      // Stamina indicator
+      ctx.font = '8px monospace';
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.textAlign = 'right';
+      ctx.fillText(`⚡${Math.floor(user.stm)}%`, f + FW - 4, t - 6);
+    }
+
+    let last = performance.now();
+    function loop(t) {
+      const dt = Math.min(0.033, (t - last) / 1000);
+      last = t;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById('rb').addEventListener('click', () => location.reload());
+    resize();
+    loop(performance.now());
+  </script>
+</body>
+</html>

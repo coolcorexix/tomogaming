@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Chúc Mừng Sinh Nhật</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html,body { height:100%; overflow:hidden; background:#0a0a2a; font-family:'Segoe UI',system-ui,sans-serif; image-rendering:auto; touch-action:none; }
+    canvas { display:block; }
+    #ui { position:absolute; inset:0; pointer-events:none; }
+    #title {
+      position:absolute; top:8%; left:50%; transform:translateX(-50%);
+      text-align:center; width:92%;
+    }
+    #title h1 {
+      font-size:clamp(28px,7vw,64px); font-weight:900;
+      background:linear-gradient(90deg,#ffd700,#ff6ec7,#7af9ff,#ffd700);
+      background-size:300% 100%;
+      -webkit-background-clip:text; background-clip:text; color:transparent;
+      animation:shine 4s linear infinite, floaty 3s ease-in-out infinite;
+      text-shadow:none; letter-spacing:0.04em;
+    }
+    #title p {
+      color:rgba(255,255,255,0.85); font-size:clamp(14px,3vw,22px);
+      margin-top:10px; font-weight:600; animation:floaty 3.5s ease-in-out infinite;
+    }
+    @keyframes shine { 0%{background-position:0% 50%} 100%{background-position:300% 50%} }
+    @keyframes floaty { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+    .btns { position:absolute; bottom:6%; left:0; right:0; display:flex; justify-content:center; gap:12px; }
+    button {
+      pointer-events:auto; cursor:pointer; border:none; border-radius:14px;
+      font-weight:800; font-size:clamp(13px,2.6vw,18px); padding:14px 26px;
+      color:#fff; transition:transform 0.15s, box-shadow 0.15s;
+      box-shadow:0 6px 24px rgba(0,0,0,0.4);
+    }
+    button:active { transform:scale(0.94); }
+    #openBtn {
+      background:linear-gradient(135deg,#ff5e62,#ff9966);
+      box-shadow:0 6px 24px rgba(255,94,98,0.5);
+      animation:pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100%{box-shadow:0 6px 24px rgba(255,94,98,0.4)} 50%{box-shadow:0 6px 34px rgba(255,94,98,0.8)} }
+    #musicBtn { background:linear-gradient(135deg,#667eea,#764ba2); }
+    #muteBtn { background:rgba(255,255,255,0.15); border:2px solid rgba(255,255,255,0.3); }
+    #hint {
+      position:absolute; bottom:16%; left:50%; transform:translateX(-50%);
+      color:rgba(255,255,255,0.35); font-size:12px; letter-spacing:0.03em;
+    }
+    #msg {
+      position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+      background:rgba(0,0,0,0.72); border:2px solid rgba(255,215,0,0.5);
+      border-radius:18px; padding:22px 34px; color:#fff; text-align:center;
+      font-size:clamp(15px,3.4vw,24px); font-weight:600; line-height:1.6;
+      max-width:88%; opacity:0; pointer-events:none;
+      transition:opacity 0.6s; box-shadow:0 10px 60px rgba(255,215,0,0.2);
+    }
+    #msg.show { opacity:1; pointer-events:auto; }
+    #msg span { color:#ffd700; font-weight:900; font-size:1.25em; }
+    #msg small { display:block; margin-top:8px; color:rgba(255,255,255,0.5); font-size:0.6em; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="ui">
+    <div id="title">
+      <h1>🎂 Chúc Mừng Sinh Nhật</h1>
+      <p id="toName"></p>
+    </div>
+    <div id="hint">🖱 Kéo để xoay 360° · Lăn chuột / chạm 2 ngón để phóng to thu nhỏ</div>
+    <div class="btns">
+      <button id="openBtn">🎁 MỞ QUÀ</button>
+      <button id="musicBtn">🎵 NHẠC</button>
+    </div>
+    <div id="msg">
+      🎉 <span id="wishName"></span> sinh nhật vui vẻ! 🎉
+      <br>Chúc bạn luôn vui vẻ, hạnh phúc và thành công trên mọi nẻo đường! 💛
+      <small>— món quà này được làm bằng tình yêu và chút phép thuật ✨</small>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    // ======= CẤU HÌNH =======
+    // 👇 ĐỔI TÊN NGƯỜI NHẬN TẠI ĐÂY
+    const RECIPIENT = 'BẠN';
+    // 👇 THÊM LINK ẢNH NGƯỜI NHẬN (bỏ qua nếu chưa có)
+    const PHOTO_URL = ''; // ví dụ: 'https://example.com/anh.jpg'
+    // =========================
+
+    document.getElementById('toName').textContent = RECIPIENT;
+    document.getElementById('wishName').textContent = RECIPIENT;
+
+    // Scene setup
+    const canvas = document.getElementById('c');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+
+    // Background gradient
+    const bg = new THREE.CanvasTexture((() => {
+      const c=document.createElement('canvas');c.width=2;c.height=512;
+      const x=c.getContext('2d');
+      const g=x.createLinearGradient(0,0,0,512);
+      g.addColorStop(0,'#1a0a3a');g.addColorStop(0.5,'#3a1a6a');g.addColorStop(1,'#0a0a2a');
+      x.fillStyle=g;x.fillRect(0,0,2,512);return c;
+    })());
+    scene.background = bg;
+
+    // Stars
+    const starGeo = new THREE.BufferGeometry();
+    const starPos = [];
+    for(let i=0;i<600;i++){
+      starPos.push((Math.random()-0.5)*200, Math.random()*120-20, (Math.random()-0.5)*200);
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos,3));
+    const starMat = new THREE.PointsMaterial({ color:0xffffff, size:0.4, transparent:true, opacity:0.9 });
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
+
+    // Lights
+    scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+    sun.position.set(10,20,10); sun.castShadow = true;
+    scene.add(sun);
+    const pink = new THREE.PointLight(0xff6ec7, 1.2, 40);
+    pink.position.set(-8,6,6); scene.add(pink);
+    const cyan = new THREE.PointLight(0x7af9ff, 1.2, 40);
+    cyan.position.set(8,4,-6); scene.add(cyan);
+
+    // Ground
+    const ground = new THREE.Mesh(
+      new THREE.CylinderGeometry(9,9,0.4,48),
+      new THREE.MeshStandardMaterial({ color:0x2a5a4a, roughness:0.8 })
+    );
+    ground.position.y=-0.2; ground.receiveShadow = true;
+    scene.add(ground);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(9,0.25,8,64),
+      new THREE.MeshStandardMaterial({ color:0xffd700, emissive:0x664400 })
+    );
+    ring.rotation.x=Math.PI/2; ring.position.y=0.05;
+    scene.add(ring);
+
+    // ---- Character (blocky, cute) ----
+    const hero = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color:0xffcc99 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color:0xff6ec7 });
+    const pantMat = new THREE.MeshStandardMaterial({ color:0x4466aa });
+    const shoeMat = new THREE.MeshStandardMaterial({ color:0x332211 });
+    const hairMat = new THREE.MeshStandardMaterial({ color:0x5a3311 });
+
+    function box(w,h,d,mat,x,y,z,parent=hero){
+      const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+      m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m;
+    }
+    // Body
+    box(1.1,1.3,0.7,bodyMat,0,2.0,0);
+    // Head
+    const head=box(0.9,0.9,0.9,skin,0,3.5,0);
+    // Hair
+    box(0.95,0.3,0.95,hairMat,0,3.95,0);
+    box(0.2,0.5,0.2,hairMat,-0.45,3.75,0);
+    // Eyes
+    box(0.2,0.12,0.05,new THREE.MeshStandardMaterial({color:0x222222}),-0.2,3.6,0.46);
+    box(0.2,0.12,0.05,new THREE.MeshStandardMaterial({color:0x222222}),0.2,3.6,0.46);
+    // Mouth
+    box(0.25,0.07,0.05,new THREE.MeshStandardMaterial({color:0xcc4444}),0,3.35,0.46);
+    // Cheeks
+    box(0.15,0.1,0.05,new THREE.MeshStandardMaterial({color:0xff8888}),-0.4,3.4,0.46);
+    box(0.15,0.1,0.05,new THREE.MeshStandardMaterial({color:0xff8888}),0.4,3.4,0.46);
+    // Arms
+    box(0.3,0.8,0.3,skin,-0.72,2.1,0);
+    box(0.3,0.8,0.3,skin,0.72,2.1,0);
+    // Legs
+    box(0.4,0.9,0.4,pantMat,-0.28,0.6,0);
+    box(0.4,0.9,0.4,pantMat,0.28,0.6,0);
+    // Shoes
+    box(0.45,0.25,0.6,shoeMat,-0.28,0.12,0.1);
+    box(0.45,0.25,0.6,shoeMat,0.28,0.12,0.1);
+    // Crown
+    const crown=box(0.5,0.25,0.5,new THREE.MeshStandardMaterial({color:0xffd700,emissive:0x997700}),0,4.5,0);
+    for(let i=-1;i<=1;i++){
+      box(0.08,0.22,0.3,new THREE.MeshStandardMaterial({color:0xffd700,emissive:0x997700}),i*0.18,4.7,0);
+    }
+    hero.position.set(3.2,-0.0,2.5);
+    scene.add(hero);
+
+    // ---- Gift box (opens) ----
+    const gift = new THREE.Group();
+    const giftBase = box(1.6,1.2,1.6,new THREE.MeshStandardMaterial({color:0xff4d6d}),0,0.6,0,gift);
+    const ribbonV = box(0.25,1.22,0.25,new THREE.MeshStandardMaterial({color:0xffd700,emissive:0x886600}),0,0.6,0,gift);
+    const ribbonH = box(1.62,0.25,0.25,new THREE.MeshStandardMaterial({color:0xffd700,emissive:0x886600}),0,0.6,0.8,gift);
+    const giftLid = box(1.8,0.35,1.8,new THREE.MeshStandardMaterial({color:0xff5e7e}),0,1.5,0,gift);
+    const lidRibbon = box(0.3,0.36,0.3,new THREE.MeshStandardMaterial({color:0xffd700,emissive:0x886600}),0,1.5,0,gift);
+    const bow = new THREE.Mesh(
+      new THREE.TorusGeometry(0.22,0.08,8,16),new THREE.MeshStandardMaterial({color:0xffd700,emissive:0x886600})
+    );
+    bow.position.set(0,1.75,0); gift.add(bow);
+    gift.position.set(-3,0.0,2.5);
+    scene.add(gift);
+
+    // ---- Cake inside gift ----
+    const cake = new THREE.Group();
+    const cakeBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.7,0.8,0.9,24),
+      new THREE.MeshStandardMaterial({ color:0xffe8f0, roughness:0.5 })
+    );
+    cakeBody.position.y=0.45; cake.add(cakeBody);
+    const cream = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62,0.62,0.18,24),
+      new THREE.MeshStandardMaterial({ color:0xff6ec7 })
+    );
+    cream.position.y=0.9; cake.add(cream);
+    for(let i=0;i<5;i++){
+      const c=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.35,6),
+        new THREE.MeshStandardMaterial({color:[0xff4444,0x44ff44,0x44ddff,0xffd700,0xff44ff][i]}));
+      const a=i/5*Math.PI*2;
+      c.position.set(Math.cos(a)*0.35,1.15,Math.sin(a)*0.35);
+      cake.add(c);
+      const flame=new THREE.Mesh(new THREE.SphereGeometry(0.05,8,8),
+        new THREE.MeshStandardMaterial({color:0xffd700,emissive:0xff8800}));
+      flame.position.set(c.position.x,1.4,c.position.z);
+      cake.add(flame);
+    }
+    cake.position.set(-3,1.3,2.5);
+    cake.scale.set(0.001,0.001,0.001);
+    scene.add(cake);
+
+    // ---- Balloons ----
+    const balloons = [];
+    const balloonColors = [0xff4d6d,0xffd700,0x7af9ff,0x44ff88,0xff6ec7,0x66aaff];
+    for(let i=0;i<12;i++){
+      const b=new THREE.Mesh(
+        new THREE.SphereGeometry(0.5,12,12),
+        new THREE.MeshStandardMaterial({ color:balloonColors[i%6], roughness:0.3, emissive:balloonColors[i%6], emissiveIntensity:0.15 })
+      );
+      const bx=(Math.random()-0.5)*12;
+      const by=4+Math.random()*7;
+      const bz=(Math.random()-0.5)*8;
+      b.position.set(bx,by,bz);
+      b.userData={baseY:by,phase:Math.random()*6.28,speed:0.5+Math.random()*0.8,string:null};
+      const string=new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012,0.012,2.2,4),
+        new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:0.4})
+      );
+      string.position.set(bx,by-1.5,bz);
+      b.userData.string=string;
+      scene.add(b);scene.add(string);
+      balloons.push(b);
+    }
+
+    // ---- Fireworks ----
+    const fwCount=400;
+    const fwPos=new Float32Array(fwCount*3);
+    const fwVel=[];
+    const fwColor=[];
+    for(let i=0;i<fwCount;i++){
+      fwVel.push(0,0,0);
+      fwColor.push(new THREE.Color());
+    }
+    const fwGeo=new THREE.BufferGeometry();
+    fwGeo.setAttribute('position',new THREE.BufferAttribute(fwPos,3));
+    const fwMat=new THREE.PointsMaterial({size:0.12,vertexColors:true,transparent:true,opacity:0});
+    const fw=new THREE.Points(fwGeo,fwMat);
+    scene.add(fw);
+    let fwActive=false, fwLife=0, fwTimer=0;
+
+    function launchFireworks(){
+      fwActive=true; fwLife=0;
+      for(let i=0;i<fwCount;i++){
+        fwPos[i*3]=-3; fwPos[i*3+1]=1.6; fwPos[i*3+2]=2.5;
+        const a=Math.random()*Math.PI*2;
+        const el=Math.acos(2*Math.random()-1);
+        const s=3+Math.random()*4;
+        fwVel[i*3]=Math.sin(el)*Math.cos(a)*s;
+        fwVel[i*3+1]=Math.sin(el)*Math.sin(a)*s;
+        fwVel[i*3+2]=Math.cos(el)*s;
+        fwColor[i].setHSL(Math.random(),1,0.6+Math.random()*0.4);
+      }
+      fwGeo.setAttribute('color',new THREE.BufferAttribute(fwColor.flat(),3));
+      fwMat.opacity=1;
+    }
+
+    // ---- Confetti ----
+    const confetti=[];
+    for(let i=0;i<80;i++){
+      const c=new THREE.Mesh(
+        new THREE.BoxGeometry(0.12,0.06,0.02),
+        new THREE.MeshStandardMaterial({color:balloonColors[i%6]})
+      );
+      c.position.set((Math.random()-0.5)*14,1+Math.random()*10,(Math.random()-0.5)*8);
+      c.rotation.set(Math.random()*6,Math.random()*6,Math.random()*6);
+      c.userData={vy:0.4+Math.random()*0.6,vx:(Math.random()-0.5)*0.3,spin:(Math.random()-0.5)*0.2};
+      scene.add(c);confetti.push(c);
+    }
+
+    // ---- Controls (drag rotate, wheel zoom, pinch) ----
+    let theta=Math.PI/6, phi=Math.PI/3.4, dist=13;
+    let dragging=false, lastX=0, lastY=0, pinchDist=0;
+    canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);});
+    canvas.addEventListener('pointermove',e=>{
+      if(!dragging)return;
+      theta-= (e.clientX-lastX)*0.008;
+      phi-=(e.clientY-lastY)*0.008;
+      phi=Math.max(0.25,Math.min(1.5,phi));
+      lastX=e.clientX;lastY=e.clientY;
+    });
+    canvas.addEventListener('pointerup',()=>dragging=false);
+    canvas.addEventListener('wheel',e=>{dist+=e.deltaY*0.02;dist=Math.max(6,Math.min(24,dist));e.preventDefault();},{passive:false});
+    canvas.addEventListener('touchstart',e=>{
+      if(e.touches.length===2){pinchDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}
+    },{passive:true});
+    canvas.addEventListener('touchmove',e=>{
+      if(e.touches.length===2){
+        const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+        dist+= (pinchDist-d)*0.03; dist=Math.max(6,Math.min(24,dist)); pinchDist=d;
+      }
+    },{passive:true});
+
+    function updateCamera(){
+      camera.position.set(
+        Math.sin(theta)*Math.cos(phi)*dist,
+        Math.sin(phi)*dist+2,
+        Math.cos(theta)*Math.cos(phi)*dist
+      );
+      camera.lookAt(0,2.2,0);
+    }
+
+    // ---- Music (Web Audio) ----
+    let audioCtx=null, musicOn=false, musicGain=null;
+    const melody=[
+      [261.63,0.3],[261.63,0.3],[293.66,0.6],[261.63,0.6],[349.23,0.6],[329.63,0.9],
+      [261.63,0.3],[261.63,0.3],[293.66,0.6],[261.63,0.6],[392.00,0.6],[349.23,0.9],
+      [261.63,0.3],[261.63,0.3],[523.25,0.6],[440.00,0.6],[349.23,0.6],[329.63,0.6],[293.66,0.9],
+      [466.16,0.3],[466.16,0.3],[440.00,0.6],[349.23,0.6],[392.00,0.6],[349.23,1.2]
+    ];
+    function playTone(ctx,freq,start,dur,vol){
+      const o=ctx.createOscillator();const g=ctx.createGain();
+      o.type='triangle';o.frequency.value=freq;
+      o.connect(g);g.connect(ctx.destination);
+      g.gain.setValueAtTime(0,start);
+      g.gain.linearRampToValueAtTime(vol,start+0.02);
+      g.gain.exponentialRampToValueAtTime(0.001,start+dur);
+      o.start(start);o.stop(start+dur+0.05);
+    }
+    function toggleMusic(){
+      if(!audioCtx){audioCtx=new (window.AudioContext||window.webkitAudioContext)();}
+      if(audioCtx.state==='suspended')audioCtx.resume();
+      musicOn=!musicOn;
+      if(musicOn){
+        let t=audioCtx.currentTime+0.1;
+        melody.forEach(([f,d])=>{playTone(audioCtx,f,t,d,0.22);t+=d;});
+        setInterval(()=>{
+          if(musicOn){let t2=audioCtx.currentTime+0.1;melody.forEach(([f,d])=>{playTone(audioCtx,f,t2,d,0.22);t2+=d;});}
+        },24*0.55*1000);
+        document.getElementById('musicBtn').textContent='🔊 NHẠC';
+      }else{
+        document.getElementById('musicBtn').textContent='🔇 NHẠC';
+      }
+    }
+
+    // ---- Interactions ----
+    let opened=false, opening=false;
+    const msgEl=document.getElementById('msg');
+    document.getElementById('openBtn').addEventListener('click',()=>{
+      if(opening)return;
+      opening=true;opened=true;
+      document.getElementById('openBtn').textContent='✨ QUÀ ĐÃ MỞ';
+      launchFireworks();
+      setTimeout(()=>{msgEl.classList.add('show');},1500);
+      if(!musicOn)toggleMusic();
+    });
+    document.getElementById('musicBtn').addEventListener('click',toggleMusic);
+    window.addEventListener('resize',()=>{
+      camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth,innerHeight);
+    });
+
+    // ---- Animate ----
+    const clock=new THREE.Clock();
+    let fireworkInterval=0;
+    function animate(){
+      const t=clock.getElapsedTime();
+      // Hero float + wave
+      hero.position.y=Math.sin(t*1.5)*0.12;
+      hero.rotation.y=Math.sin(t*0.8)*0.5;
+      // Gift pulse before open
+      if(!opened) gift.scale.setScalar(1+Math.sin(t*3)*0.03);
+      // Open animation
+      if(opening){
+        giftLid.position.y+=0.06;
+        giftLid.rotation.y+=0.08;
+        lidRibbon.position.y+=0.06; lidRibbon.rotation.y+=0.08;
+        bow.position.y+=0.06; bow.rotation.y+=0.08;
+        cake.scale.lerp(new THREE.Vector3(1,1,1),0.06);
+        cake.position.y+=0.02;
+        if(giftLid.position.y>6){opening=false;}
+      }
+      // Cake rotate + flames flicker
+      cake.rotation.y+=0.01;
+      cake.children.forEach((c,i)=>{
+        if(i>=6)c.scale.setScalar(0.7+Math.random()*0.5);
+      });
+      // Balloons float
+      balloons.forEach(b=>{
+        b.position.y=b.userData.baseY+Math.sin(t*b.userData.speed+b.userData.phase)*0.7;
+        b.userData.string.position.y=b.position.y-1.5;
+      });
+      // Stars rotate
+      stars.rotation.y+=0.0004;
+      // Fireworks
+      if(fwActive){
+        fwLife++;
+        const pos=fwGeo.attributes.position.array;
+        for(let i=0;i<fwCount;i++){
+          pos[i*3]+=fwVel[i*3];
+          pos[i*3+1]+=fwVel[i*3+1];
+          pos[i*3+2]+=fwVel[i*3+2];
+          fwVel[i*3]*=0.96;fwVel[i*3+1]*=0.96;fwVel[i*3+2]*=0.96;
+          fwVel[i*3+1]-=0.015;
+        }
+        fwGeo.attributes.position.needsUpdate=true;
+        if(fwLife%20===0&&fireworkInterval<5){
+          fireworkInterval++;
+          launchFireworks();
+        }
+        if(fwLife>140){fwActive=false;fireworkInterval=0;fwMat.opacity=0;fwLife=0;}
+      }
+      // Confetti fall
+      confetti.forEach(c=>{
+        c.position.y-=c.userData.vy*0.03;
+        c.position.x+=c.userData.vx*0.03;
+        c.rotation.x+=c.userData.spin;c.rotation.z+=c.userData.spin*0.7;
+        if(c.position.y<0)c.position.y=11+Math.random();
+      });
+      // Camera
+      if(!dragging&&!opened){theta+=0.0015;}
+      updateCamera();
+      renderer.render(scene,camera);
+      requestAnimationFrame(animate);
+    }
+    updateCamera();
+    animate();
+  </script>
+</body>
+</html>

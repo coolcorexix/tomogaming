@@ -153,6 +153,60 @@
         url: 'games/project-titan.html',
         external: false,
       },
+      {
+        title: 'Đá Penalty 3D',
+        icon: '⚽',
+        accent: '#f97316',
+        roof: '#c2410c',
+        description: 'Đá penalty 3D: ngắm bóng, bắt bóng cùng thủ môn. Kéo để ngắm, thả để sút!',
+        url: 'games/da-penalty.html',
+        external: false,
+      },
+      {
+        title: 'Đại Chiến 3D',
+        icon: '⚔️',
+        accent: '#ef4444',
+        roof: '#991b1b',
+        description: 'Đánh nhau 3D: nhặt kiếm, rìu, dao. Di chuyển bằng phím mũi tên, Z để tấn công.',
+        url: 'games/dai-chien.html',
+        external: false,
+      },
+      {
+        title: 'Câu Cá',
+        icon: '🎣',
+        accent: '#0ea5e9',
+        roof: '#0369a1',
+        description: 'Idle Fisher - câu cá thư giãn, thu thập các loài cá đa dạng.',
+        url: 'games/cau-ca.html',
+        external: false,
+      },
+      {
+        title: 'Câu Cá Vần Can',
+        icon: '🐟',
+        accent: '#14b8a6',
+        roof: '#0f766e',
+        description: 'Câu cá vần can - phiên bản câu cá với luật chơi độc đáo.',
+        url: 'games/cau-ca-van-can.html',
+        external: false,
+      },
+      {
+        title: 'Idle Clicker',
+        icon: '💰',
+        accent: '#22c55e',
+        roof: '#15803d',
+        description: 'Nhấp để kiếm tiền, nâng cấp và tự động hóa. Game idle kinh điển.',
+        url: 'games/idle-clicker.html',
+        external: false,
+      },
+      {
+        title: 'Capybara GO',
+        icon: '🦫',
+        accent: '#8b5cf6',
+        roof: '#6d28d9',
+        description: 'Phiêu lưu cùng chú capybara đáng yêu trong thế giới rực rỡ.',
+        url: 'games/capybara-go.html',
+        external: false,
+      },
     ];
 
     const canvas = document.getElementById('hub');
@@ -193,13 +247,19 @@
     let buildings = [];
 
     function layoutBuildings() {
-      const margin = Math.max(110, width * 0.14);
-      const usable = Math.max(1, width - margin * 2);
-      const y = worldTop + 10;
+      const slot = BW + 14;
+      const perRow = Math.max(1, Math.floor((width - 20) / slot));
+      const count = games.length;
+      const rows = Math.max(1, Math.ceil(count / perRow));
       buildings = games.map((game, i) => {
-        const cx = games.length === 1
+        const row = Math.floor(i / perRow);
+        const col = i % perRow;
+        const countInRow = Math.min(perRow, count - row * perRow);
+        const gap = Math.max(8, (width - countInRow * slot) / (countInRow + 1));
+        const cx = countInRow === 1
           ? width / 2
-          : margin + (usable * i) / (games.length - 1);
+          : gap + slot * col + BW / 2;
+        const y = worldTop + 10 + row * (BH + 42);
         return {
           game,
           x: cx - BW / 2,

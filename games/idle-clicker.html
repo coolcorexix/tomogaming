@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Idle Clicker</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+.game {
+  background: rgba(255,255,255,0.06);
+  backdrop-filter: blur(12px);
+  border-radius: 24px;
+  padding: 32px 40px;
+  width: 480px;
+  border: 1px solid rgba(255,255,255,0.1);
+  box-shadow: 0 25px 60px rgba(0,0,0,0.5);
+}
+.header { text-align: center; margin-bottom: 24px; }
+.score { font-size: 42px; font-weight: 800; color: #ffd700; text-shadow: 0 0 30px rgba(255,215,0,0.3); }
+.score-label { color: rgba(255,255,255,0.5); font-size: 13px; text-transform: uppercase; letter-spacing: 2px; }
+.per-sec { color: #4ade80; font-size: 16px; margin-top: 4px; }
+.click-area {
+  text-align: center; margin: 20px 0; position: relative;
+}
+.click-btn {
+  width: 140px; height: 140px; border-radius: 50%;
+  border: none; cursor: pointer; font-size: 56px;
+  background: radial-gradient(circle at 30% 30%, #f59e0b, #d97706);
+  box-shadow: 0 8px 32px rgba(245,158,11,0.4), inset 0 -4px 12px rgba(0,0,0,0.3), inset 0 4px 12px rgba(255,255,255,0.3);
+  transition: transform 0.08s, box-shadow 0.08s;
+  color: #fff;
+}
+.click-btn:active { transform: scale(0.92); box-shadow: 0 2px 16px rgba(245,158,11,0.3); }
+.click-power { color: rgba(255,255,255,0.4); font-size: 12px; margin-top: 8px; }
++click-fly {
+  position: fixed; pointer-events: none; font-weight: 800; font-size: 24px;
+  color: #ffd700; animation: flyUp 0.8s ease-out forwards;
+}
+@keyframes flyUp { 0% { opacity: 1; transform: translateY(0) scale(1); } 100% { opacity: 0; transform: translateY(-80px) scale(1.5); } }
+.shop { margin-top: 20px; }
+.shop h3 { color: rgba(255,255,255,0.6); font-size: 12px; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 12px; }
+.upgrade {
+  display: flex; align-items: center; justify-content: space-between;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 12px; padding: 12px 16px; margin-bottom: 8px;
+  transition: background 0.2s;
+}
+.upgrade:hover { background: rgba(255,255,255,0.08); }
+.upgrade-info { flex: 1; }
+.upgrade-name { color: #fff; font-weight: 600; font-size: 15px; }
+.upgrade-desc { color: rgba(255,255,255,0.4); font-size: 12px; }
+.upgrade-stats { text-align: right; }
+.upgrade-count { color: #ffd700; font-weight: 700; font-size: 18px; }
+.upgrade-cost { color: rgba(255,255,255,0.3); font-size: 12px; }
+.buy-btn {
+  padding: 8px 18px; border: none; border-radius: 8px; cursor: pointer;
+  font-weight: 600; font-size: 13px; transition: all 0.15s; margin-left: 12px;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff; box-shadow: 0 4px 12px rgba(99,102,241,0.3);
+}
+.buy-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(99,102,241,0.4); }
+.buy-btn:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+.stats-bar {
+  display: flex; justify-content: space-between; padding: 12px 0 4px;
+  border-top: 1px solid rgba(255,255,255,0.06); margin-top: 12px;
+  color: rgba(255,255,255,0.3); font-size: 12px;
+}
+</style>
+</head>
+<body>
+
+<div class="game">
+  <div class="header">
+    <div class="score-label">SỐ DƯ</div>
+    <div class="score" id="score">0</div>
+    <div class="per-sec" id="perSec">+0 / giây</div>
+  </div>
+
+  <div class="click-area">
+    <button class="click-btn" id="clickBtn">💰</button>
+    <div class="click-power" id="clickPower">+1 mỗi lần nhấn</div>
+  </div>
+
+  <div class="shop">
+    <h3>CỬA HÀNG NÂNG CẤP</h3>
+    <div id="upgrades"></div>
+  </div>
+
+  <div class="stats-bar">
+    <span>💰 Tổng kiếm được: <span id="totalEarned">0</span></span>
+    <span>🖱️ Tổng nhấn: <span id="totalClicks">0</span></span>
+  </div>
+</div>
+
+<script>
+const UPGRADES = [
+  { id: 'clickPower', name: 'Click Mạnh Hơn', desc: 'Mỗi lần nhấn +1', baseCost: 10, costMult: 1.15, type: 'click' },
+  { id: 'auto1', name: 'Robot Nhặt Tiền', desc: '+1/giây', baseCost: 25, costMult: 1.12, type: 'auto', value: 1 },
+  { id: 'auto2', name: 'ATM Cá Nhân', desc: '+5/giây', baseCost: 150, costMult: 1.14, type: 'auto', value: 5 },
+  { id: 'auto3', name: 'Xưởng In Tiền', desc: '+25/giây', baseCost: 1000, costMult: 1.16, type: 'auto', value: 25 },
+  { id: 'auto4', name: 'Ngân Hàng Số', desc: '+100/giây', baseCost: 8000, costMult: 1.18, type: 'auto', value: 100 },
+  { id: 'auto5', name: 'Vàng Thỏi', desc: '+500/giây', baseCost: 60000, costMult: 1.20, type: 'auto', value: 500 },
+];
+
+let state = {
+  score: 0,
+  clickPower: 1,
+  totalEarned: 0,
+  totalClicks: 0,
+  upgrades: {},
+};
+
+UPGRADES.forEach(u => { state.upgrades[u.id] = 0; });
+
+function save() { localStorage.setItem('idleClickerSave', JSON.stringify(state)); }
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem('idleClickerSave'));
+    if (d) { state = d; }
+  } catch(_) {}
+}
+
+function getCost(u) {
+  const count = state.upgrades[u.id];
+  return Math.floor(u.baseCost * Math.pow(u.costMult, count));
+}
+
+function formatNum(n) {
+  if (n >= 1e12) return (n / 1e12).toFixed(1) + 'T';
+  if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return Math.floor(n).toString();
+}
+
+function render() {
+  document.getElementById('score').textContent = formatNum(state.score);
+  document.getElementById('clickPower').textContent = `+${state.clickPower} mỗi lần nhấn`;
+  document.getElementById('totalEarned').textContent = formatNum(state.totalEarned);
+  document.getElementById('totalClicks').textContent = formatNum(state.totalClicks);
+
+  let autoPerSec = 0;
+  UPGRADES.forEach(u => {
+    if (u.type === 'auto') {
+      autoPerSec += state.upgrades[u.id] * u.value;
+    }
+  });
+  document.getElementById('perSec').textContent = `+${formatNum(autoPerSec)} / giây`;
+
+  const container = document.getElementById('upgrades');
+  container.innerHTML = '';
+  UPGRADES.forEach(u => {
+    const count = state.upgrades[u.id];
+    const cost = getCost(u);
+    const canBuy = state.score >= cost;
+
+    const div = document.createElement('div');
+    div.className = 'upgrade';
+    div.innerHTML = `
+      <div class="upgrade-info">
+        <div class="upgrade-name">${u.name}</div>
+        <div class="upgrade-desc">${u.desc} ${u.type === 'click' ? `(Cấp ${count})` : `(Đang có: ${count})`}</div>
+      </div>
+      <div class="upgrade-stats">
+        <div class="upgrade-count">${u.type === 'click' ? `Cấp ${count}` : count}</div>
+        <div class="upgrade-cost">${formatNum(cost)}</div>
+      </div>
+      <button class="buy-btn" ${canBuy ? '' : 'disabled'} data-id="${u.id}">Mua</button>
+    `;
+    container.appendChild(div);
+  });
+
+  document.querySelectorAll('.buy-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      const id = e.target.dataset.id;
+      buyUpgrade(id);
+    });
+  });
+}
+
+function buyUpgrade(id) {
+  const u = UPGRADES.find(x => x.id === id);
+  if (!u) return;
+  const cost = getCost(u);
+  if (state.score < cost) return;
+  state.score -= cost;
+  state.upgrades[id]++;
+
+  if (u.type === 'click') {
+    state.clickPower += 1;
+  }
+
+  save(); render();
+}
+
+function addScore(amount) {
+  state.score += amount;
+  state.totalEarned += amount;
+}
+
+function clickGold() {
+  addScore(state.clickPower);
+  state.totalClicks++;
+  save(); render();
+
+  // flying number
+  const el = document.createElement('div');
+  el.textContent = `+${state.clickPower}`;
+  el.style.cssText = `position:fixed;pointer-events:none;font-weight:800;font-size:24px;color:#ffd700;font-family:inherit;z-index:999;text-shadow:0 0 10px rgba(255,215,0,0.5);`;
+  const rect = document.getElementById('clickBtn').getBoundingClientRect();
+  el.style.left = (rect.left + rect.width/2 - 20 + (Math.random()-0.5)*60) + 'px';
+  el.style.top = (rect.top - 10) + 'px';
+  el.style.animation = 'flyUp 0.8s ease-out forwards';
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 800);
+}
+
+function gameLoop() {
+  let autoPerSec = 0;
+  UPGRADES.forEach(u => {
+    if (u.type === 'auto') {
+      autoPerSec += state.upgrades[u.id] * u.value;
+    }
+  });
+  if (autoPerSec > 0) {
+    addScore(autoPerSec / 10); // per tick (100ms)
+    save(); render();
+  }
+}
+
+document.getElementById('clickBtn').addEventListener('click', clickGold);
+
+load();
+render();
+
+setInterval(gameLoop, 100);
+// Re-render UI every 500ms to keep display fresh
+setInterval(render, 500);
+// Auto-save every 30s
+setInterval(save, 30000);
+</script>
+</body>
+</html>

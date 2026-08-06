@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Đại Chiến 3D - Kiếm Rìu Dao</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+body {
+  background: #0a0e1a;
+  min-height: 100vh; display: flex; justify-content: center; align-items: center;
+  font-family: 'Segoe UI', system-ui, sans-serif; overflow: hidden;
+}
+.game {
+  background: #111827; border-radius: 20px; padding: 14px;
+  border: 1px solid rgba(255,255,255,0.06); box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+  width: 820px; max-width: 100vw;
+}
+canvas {
+  display: block; width: 100%; aspect-ratio: 800 / 500;
+  border-radius: 12px; background: #1a2a1a;
+  box-shadow: inset 0 0 40px rgba(0,0,0,0.4);
+}
+.hud {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: 10px; padding: 0 4px;
+}
+.hud-left, .hud-right { display: flex; align-items: center; gap: 14px; }
+.hp-bar { display: flex; align-items: center; gap: 6px; }
+.hp-bar .label { color: rgba(255,255,255,0.4); font-size: 11px; }
+.hp-bg { width: 120px; height: 10px; background: rgba(255,255,255,0.08); border-radius: 6px; overflow: hidden; }
+.hp-fill { height: 100%; border-radius: 6px; transition: width 0.2s; background: linear-gradient(90deg, #ef4444, #f97316); }
+.hp-fill.good { background: linear-gradient(90deg, #22c55e, #4ade80); }
+.weapon-display { display: flex; align-items: center; gap: 6px; color: rgba(255,255,255,0.6); font-size: 12px; }
+.weapon-display .icon { font-size: 20px; }
+.score-text { color: #ffd700; font-weight: 700; font-size: 16px; }
+.armor-display { display: flex; align-items: center; gap: 4px; color: rgba(255,255,255,0.4); font-size: 14px; }
+.armor-display .owned { color: #60a5fa; text-shadow: 0 0 8px rgba(96,165,250,0.3); }
+.controls-info { display: flex; gap: 10px; margin-top: 8px; justify-content: center; flex-wrap: wrap; }
+.controls-info kbd { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.5); padding: 3px 8px; border-radius: 5px; font-size: 10px; border: 1px solid rgba(255,255,255,0.06); }
+.controls-info kbd .hl { color: #ffd700; }
+</style>
+</head>
+<body>
+<div class="game">
+  <canvas id="c" width="800" height="500"></canvas>
+  <div class="hud">
+    <div class="hud-left">
+      <div class="hp-bar"><span class="label">HP</span><div class="hp-bg"><div class="hp-fill good" id="hpFill" style="width:100%"></div></div></div>
+      <div class="weapon-display"><span class="icon" id="weaponIcon">👊</span><span id="weaponName">Tay không</span></div>
+      <div class="armor-display" id="armorDisplay"></div>
+    </div>
+    <div class="hud-right">
+      <span class="score-text">🏆 <span id="scoreDisplay">0</span></span>
+      <span style="color:rgba(255,255,255,0.3);font-size:11px;" id="waveDisplay">Đợt 1</span>
+    </div>
+  </div>
+  <div class="controls-info">
+    <kbd>← → ↑ ↓ <span class="hl">Di chuyển</span></kbd>
+    <kbd><span class="hl">Z</span> Đánh / Chém</kbd>
+    <kbd><span class="hl">Space</span> Nhặt vật phẩm</kbd>
+    <kbd><span class="hl">X</span> Ném vũ khí</kbd>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 800, H = 500;
+const hpFill = document.getElementById('hpFill');
+const weaponIcon = document.getElementById('weaponIcon');
+const weaponName = document.getElementById('weaponName');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const waveDisplay = document.getElementById('waveDisplay');
+const armorDisplay = document.getElementById('armorDisplay');
+
+const WEAPONS = {
+  fist: { name: 'Tay không', icon: '👊', dmg: 15, range: 40, speed: 6, cooldown: 12 },
+  knife: { name: 'Dao', icon: '🔪', dmg: 25, range: 50, speed: 7, cooldown: 10 },
+  sword: { name: 'Kiếm', icon: '⚔️', dmg: 40, range: 70, speed: 5, cooldown: 15 },
+  axe: { name: 'Rìu', icon: '🪓', dmg: 55, range: 55, speed: 4, cooldown: 20 },
+};
+const ITEMS = {
+  heart: { name: 'Trái tim', icon: '❤️' },
+  armor: { name: 'Áo giáp', icon: '🛡️' },
+  pants: { name: 'Quần', icon: '👖' },
+  helmet: { name: 'Mũ', icon: '⛑️' },
+};
+const ARMOR_BONUS = { armor: { hp: 40, dmg: 10 }, pants: { hp: 25, dmg: 5 }, helmet: { hp: 20, dmg: 8 } };
+
+// 3D perspective
+const VANISH_Y = 30;
+const GROUND_TOP = 40;
+
+function scale3D(y) {
+  const t = Math.max(0, Math.min(1, (y - GROUND_TOP) / (H - GROUND_TOP)));
+  return 0.35 + t * 0.85;
+}
+
+// Game state
+let state = {
+  player: {
+    x: 400, y: 350, w: 24, h: 32,
+    vx: 0, vy: 0, hp: 100, maxHp: 100,
+    speed: 3.5, weapon: 'fist', facing: 1,
+    attacking: false, attackTimer: 0, attackCooldown: 0,
+    throwing: false, throwTimer: 0, hurtTimer: 0, invincible: 0,
+    armor: [], bonusHp: 0, bonusDmg: 0,
+  },
+  enemies: [], items: [], projectiles: [], particles: [],
+  score: 0, wave: 1, enemiesInWave: 0, enemiesSpawned: 0, waveDelay: 0,
+  gameOver: false, keys: {}, comboTimer: 0, comboCount: 0,
+};
+
+function spawnItems() {
+  const pos = [
+    { x: 100, y: 380 }, { x: 250, y: 350 }, { x: 420, y: 400 }, { x: 580, y: 360 },
+    { x: 700, y: 380 }, { x: 160, y: 280 }, { x: 350, y: 300 }, { x: 550, y: 280 },
+    { x: 680, y: 300 }, { x: 300, y: 430 }, { x: 520, y: 420 }, { x: 80, y: 300 },
+  ];
+  const wts = ['knife','knife','sword','sword','axe'];
+  const bts = ['heart','heart','armor','pants','helmet'];
+  const count = 5 + Math.floor(Math.random() * 3);
+  const shuf = [...pos].sort(()=>Math.random()-0.5);
+  for (let i = 0; i < count && i < shuf.length; i++) {
+    const type = Math.random() < 0.5 ? wts[Math.floor(Math.random()*wts.length)] : bts[Math.floor(Math.random()*bts.length)];
+    state.items.push({ x: shuf[i].x+(Math.random()-0.5)*30, y: shuf[i].y+(Math.random()-0.5)*20, type, bob: Math.random()*Math.PI*2 });
+  }
+}
+
+function spawnEnemy() {
+  const side = Math.floor(Math.random() * 4);
+  let x, y;
+  if (side===0) { x=-30; y=100+Math.random()*300; }
+  else if (side===1) { x=W+30; y=100+Math.random()*300; }
+  else if (side===2) { x=100+Math.random()*600; y=-30; }
+  else { x=100+Math.random()*600; y=H+30; }
+  const hp = 30 + state.wave * 5;
+  const spd = 0.8 + state.wave * 0.08;
+  const types = ['tay không','dao','kiếm','rìu'];
+  const t = Math.random()<0.3+state.wave*0.02 ? types[Math.floor(Math.random()*3)+1] : types[0];
+  const w = t==='tay không'?'fist':t==='dao'?'knife':t==='kiếm'?'sword':'axe';
+  state.enemies.push({ x, y, w:22, h:30, hp, maxHp:hp, speed:spd, weapon:w, facing:1, attackTimer:0, attackCooldown:40+Math.random()*30, hurtTimer:0, dmg:t==='tay không'?8:w==='knife'?12:w==='sword'?18:22 });
+}
+
+function startWave() {
+  state.enemiesSpawned = 0;
+  state.enemiesInWave = 4 + state.wave * 2;
+  state.waveDelay = 30;
+  waveDisplay.textContent = `Đợt ${state.wave}`;
+}
+
+function initGame() {
+  const pl = state.player;
+  pl.x=400; pl.y=350; pl.hp=100; pl.maxHp=100; pl.weapon='fist';
+  pl.attacking=false; pl.attackTimer=0; pl.attackCooldown=0;
+  pl.throwing=false; pl.throwTimer=0; pl.hurtTimer=0; pl.invincible=0;
+  pl.armor=[]; pl.bonusHp=0; pl.bonusDmg=0;
+  state.enemies=[]; state.items=[]; state.projectiles=[]; state.particles=[];
+  state.score=0; state.wave=1; state.gameOver=false;
+  state.comboCount=0; state.comboTimer=0;
+  spawnItems(); startWave(); updateUI();
+}
+
+// Input
+document.addEventListener('keydown', (e) => {
+  state.keys[e.key] = true;
+  if ((e.key==='z'||e.key==='Z')&&!state.gameOver) playerAttack();
+  if ((e.key==='x'||e.key==='X')&&!state.gameOver) playerThrow();
+  if (e.key===' ') { e.preventDefault(); if(!state.gameOver) pickupItem(); }
+});
+document.addEventListener('keyup', (e) => { state.keys[e.key] = false; });
+
+function playerAttack() {
+  const p=state.player;
+  if (p.attackCooldown>0||p.attacking) return;
+  p.attacking=true; p.attackTimer=10; p.attackCooldown=WEAPONS[p.weapon].cooldown;
+  const r=WEAPONS[p.weapon].range, d=WEAPONS[p.weapon].dmg+p.bonusDmg;
+  state.enemies.forEach((e,i)=>{
+    const dist=Math.abs(e.x-p.x), dy=Math.abs(e.y-p.y);
+    if (dist<r+e.w/2&&dy<40&&e.hurtTimer<=0) {
+      e.hp-=d; e.hurtTimer=8; e.x+=p.facing*5;
+      spawnParticles(e.x,e.y-10,'#ffd700',6);
+      if (e.hp<=0) {
+        state.score+=10+state.wave*2; state.comboCount++; state.comboTimer=60;
+        spawnParticles(e.x,e.y-10,'#ff6b6b',15);
+        state.enemies.splice(i,1);
+      }
+    }
+  });
+  spawnSlash(p.x+p.facing*r*0.5,p.y-8,p.facing,p.weapon);
+  spawnParticles(p.x+p.facing*r*0.6,p.y-8,'#fff',4);
+}
+
+function playerThrow() {
+  const p=state.player;
+  if (p.weapon==='fist') return;
+  p.throwing=true; p.throwTimer=8;
+  const wp=WEAPONS[p.weapon];
+  state.projectiles.push({x:p.x,y:p.y-6,vx:p.facing*8,vy:0,w:10,h:6,dmg:wp.dmg*1.5,type:p.weapon,life:60});
+  p.weapon='fist'; updateUI();
+}
+
+function pickupItem() {
+  const p=state.player;
+  for (let i=state.items.length-1;i>=0;i--) {
+    const item=state.items[i], dist=Math.sqrt((item.x-p.x)**2+(item.y-p.y)**2);
+    if (dist<40) {
+      if (item.type==='heart') { p.hp=p.maxHp; spawnParticles(item.x,item.y,'#ff4d6d',20); state.items.splice(i,1); updateUI(); return; }
+      if (item.type==='armor'||item.type==='pants'||item.type==='helmet') {
+        if (p.armor.includes(item.type)) continue;
+        const b=ARMOR_BONUS[item.type]; p.armor.push(item.type); p.bonusHp+=b.hp; p.bonusDmg+=b.dmg; p.maxHp+=b.hp; p.hp+=b.hp;
+        spawnParticles(item.x,item.y,'#60a5fa',15); state.items.splice(i,1); updateUI(); return;
+      }
+      if (WEAPONS[item.type]) {
+        if (p.weapon!=='fist') state.items.push({x:p.x+20,y:p.y,type:p.weapon,bob:0});
+        p.weapon=item.type; spawnParticles(item.x,item.y,'#4ade80',8); state.items.splice(i,1); updateUI(); return;
+      }
+    }
+  }
+}
+
+function spawnParticles(x,y,color,count) {
+  for (let i=0;i<count;i++) {
+    const a=Math.random()*Math.PI*2,s=1+Math.random()*3;
+    state.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1,life:1,decay:0.02+Math.random()*0.03,size:2+Math.random()*4,color});
+  }
+}
+function spawnSlash(x,y,dir,weapon) {
+  const colors={fist:'#fff',knife:'#94a3b8',sword:'#60a5fa',axe:'#f97316'};
+  const c=colors[weapon]||'#fff';
+  for (let i=0;i<6;i++) {
+    const a=dir>0?-0.5+Math.random()*1:Math.PI-0.5+Math.random()*1,s=2+Math.random()*3;
+    state.particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-0.5,life:0.6,decay:0.03+Math.random()*0.04,size:3+Math.random()*3,color:c,slash:true});
+  }
+}
+
+// --- UPDATE ---
+function update() {
+  if (state.gameOver) return;
+  const p=state.player;
+  p.vx=0; p.vy=0;
+  if (state.keys['ArrowLeft']) { p.vx=-p.speed; p.facing=-1; }
+  if (state.keys['ArrowRight']) { p.vx=p.speed; p.facing=1; }
+  if (state.keys['ArrowUp']) { p.vy=-p.speed; }
+  if (state.keys['ArrowDown']) { p.vy=p.speed; }
+  p.x+=p.vx; p.y+=p.vy;
+  p.x=Math.max(15,Math.min(W-15,p.x)); p.y=Math.max(15,Math.min(H-15,p.y));
+  if (p.attackCooldown>0) p.attackCooldown--;
+  if (p.attackTimer>0) p.attackTimer--; else p.attacking=false;
+  if (p.throwTimer>0) p.throwTimer--; else p.throwing=false;
+  if (p.hurtTimer>0) p.hurtTimer--;
+  if (p.invincible>0) p.invincible--;
+  if (state.comboTimer>0) state.comboTimer--; else state.comboCount=0;
+  state.items.forEach(item=>{item.bob+=0.04;});
+
+  if (state.enemiesSpawned<state.enemiesInWave) {
+    if (state.waveDelay>0) state.waveDelay--;
+    else if (Math.random()<0.05+state.wave*0.005) { spawnEnemy(); state.enemiesSpawned++; }
+  }
+  state.enemies.forEach((e,i)=>{
+    const dx=p.x-e.x, dy=p.y-e.y, dist=Math.sqrt(dx*dx+dy*dy);
+    if (dist>30) { e.x+=(dx/dist)*e.speed; e.y+=(dy/dist)*e.speed; }
+    e.facing=dx>0?1:-1;
+    if (e.hurtTimer>0) e.hurtTimer--;
+    if (dist<45&&e.attackCooldown<=0) {
+      if (p.invincible<=0) {
+        p.hp-=e.dmg; p.hurtTimer=6; p.invincible=20;
+        p.x+=(dx>0?-1:1)*8; p.y+=(dy>0?-1:1)*4;
+        spawnParticles(p.x,p.y-5,'#ef4444',8);
+        if (p.hp<=0) { p.hp=0; gameOver(); }
+      }
+      e.attackCooldown=30+Math.random()*20;
+    }
+    if (e.attackCooldown>0) e.attackCooldown--;
+    if (e.hp<=0) { state.score+=10+state.wave*2; spawnParticles(e.x,e.y-10,'#ff6b6b',15); state.enemies.splice(i,1); }
+  });
+  state.projectiles.forEach((pr,i)=>{
+    pr.x+=pr.vx; pr.y+=pr.vy; pr.life--;
+    if (pr.life<=0||pr.x<-50||pr.x>W+50) { state.projectiles.splice(i,1); return; }
+    state.enemies.forEach((e,j)=>{
+      if (Math.abs(e.x-pr.x)<25&&Math.abs(e.y-pr.y)<25) { e.hp-=pr.dmg; e.hurtTimer=8; spawnParticles(pr.x,pr.y,'#ffd700',10); state.projectiles.splice(i,1); }
+    });
+  });
+  if (state.enemies.length===0&&state.enemiesSpawned>=state.enemiesInWave) { state.wave++; spawnItems(); startWave(); }
+  for (let i=state.particles.length-1;i>=0;i--) {
+    const pt=state.particles[i]; pt.x+=pt.vx; pt.y+=pt.vy; pt.vy+=0.08; pt.life-=pt.decay;
+    if (pt.life<=0) state.particles.splice(i,1);
+  }
+  updateUI();
+}
+
+// --- 3D DRAWING ---
+function drawGround() {
+  // Sky / atmosphere
+  const skyG = ctx.createLinearGradient(0,0,0,GROUND_TOP+20);
+  skyG.addColorStop(0,'#0f1729'); skyG.addColorStop(1,'#1a2a3a');
+  ctx.fillStyle = skyG; ctx.fillRect(0,0,W,GROUND_TOP+20);
+
+  // Ground with gradient depth
+  const gG = ctx.createLinearGradient(0,GROUND_TOP,0,H);
+  gG.addColorStop(0,'#141e14'); gG.addColorStop(0.3,'#1a2e1a'); gG.addColorStop(0.6,'#1e3a1e'); gG.addColorStop(1,'#1a2e1a');
+  ctx.fillStyle = gG; ctx.fillRect(0,GROUND_TOP,W,H-GROUND_TOP);
+
+  // Perspective floor tiles
+  const colors = ['rgba(255,255,255,0.02)','rgba(0,0,0,0.02)'];
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 0.5;
+  // Horizontal lines (getting closer toward vanish)
+  for (let y = GROUND_TOP; y <= H; y += Math.max(2, (y - GROUND_TOP) * 0.12 + 8)) {
+    const t = (y - GROUND_TOP) / (H - GROUND_TOP);
+    const alpha = 0.02 + t * 0.04;
+    ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+    const spread = 20 + t * 60;
+    const lx = Math.max(0, W/2 - (W/2-spread) * t);
+    const rx = Math.min(W, W/2 + (W/2-spread) * t);
+    ctx.beginPath(); ctx.moveTo(lx, y); ctx.lineTo(rx, y); ctx.stroke();
+  }
+  // Vertical lines radiating from vanish point
+  for (let x = 0; x <= W; x += 60) {
+    const t = (x - W/2) / W * 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.beginPath(); ctx.moveTo(x, GROUND_TOP); ctx.lineTo(W/2 + t * (W/2) * 0.6, H); ctx.stroke();
+  }
+
+  // Shadow overlay in distance
+  const fog = ctx.createRadialGradient(W/2, GROUND_TOP, 20, W/2, GROUND_TOP, 300);
+  fog.addColorStop(0,'rgba(0,0,0,0)'); fog.addColorStop(0.5,'rgba(0,0,0,0)'); fog.addColorStop(1,'rgba(0,0,0,0.3)');
+  ctx.fillStyle = fog; ctx.fillRect(0,GROUND_TOP,W,H-GROUND_TOP);
+}
+
+function drawEntity3D(ent, isPlayer) {
+  const s = scale3D(ent.y);
+  const offX = (ent.x - W/2) * s + W/2;
+  const offY = ent.y;
+
+  ctx.save();
+  ctx.translate(offX, offY);
+
+  // Shadow (3D elliptical)
+  const shadowW = 18 * s, shadowH = 6 * s;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(0, 12 * s, shadowW, shadowH, 0, 0, Math.PI*2); ctx.fill();
+
+  if (isPlayer) {
+    drawPlayer3D(s);
+  } else {
+    drawEnemy3D(ent, s);
+  }
+
+  ctx.restore();
+}
+
+function drawPlayer3D(s) {
+  const p = state.player;
+  const hurt = p.hurtTimer > 0;
+  const hasArmor = p.armor.includes('armor');
+  const hasPants = p.armor.includes('pants');
+  const hasHelmet = p.armor.includes('helmet');
+
+  // Body with 3D shading
+  const bw = 22*s, bh = 26*s;
+
+  // Shadow below body
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx.beginPath(); ctx.ellipse(0, bh*0.2, bw*0.6, bh*0.2, 0, 0, Math.PI*2); ctx.fill();
+
+  // Torso
+  if (hasArmor) {
+    const grad = ctx.createLinearGradient(-bw/2,-bh/2,bw/2,-bh/2);
+    grad.addColorStop(0,'#4b5563'); grad.addColorStop(0.5,'#6b7280'); grad.addColorStop(1,'#374151');
+    ctx.fillStyle = hurt ? '#fff' : grad;
+    ctx.fillRect(-bw/2, -bh/2, bw, bh);
+    // Armor plate
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillRect(-bw*0.35, -bh*0.35, bw*0.7, bh*0.2);
+    ctx.fillRect(-bw*0.25, -bh*0.05, bw*0.5, bh*0.15);
+  } else {
+    const grad = ctx.createLinearGradient(-bw/2,-bh/2,bw/2,-bh/2);
+    grad.addColorStop(0,'#1e3a8a'); grad.addColorStop(0.5,'#2563eb'); grad.addColorStop(1,'#1e40af');
+    ctx.fillStyle = hurt ? '#fff' : grad;
+    ctx.fillRect(-bw/2, -bh/2, bw, bh);
+  }
+
+  // Legs
+  const lw = 6*s, lh = 8*s;
+  if (hasPants) {
+    ctx.fillStyle = '#374151';
+    ctx.fillRect(-bw*0.3, bh/2, lw, lh);
+    ctx.fillRect(bw*0.3-lw, bh/2, lw, lh);
+  } else {
+    ctx.fillStyle = '#1e40af';
+    ctx.fillRect(-bw*0.3, bh/2, lw, lh);
+    ctx.fillRect(bw*0.3-lw, bh/2, lw, lh);
+  }
+  // Shoes
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fillRect(-bw*0.35, bh/2+lh-2, lw+2, 3);
+  ctx.fillRect(bw*0.35-lw-2, bh/2+lh-2, lw+2, 3);
+
+  // Head
+  const headR = 9*s;
+  const headY = -bh/2 - headR*0.3;
+  ctx.fillStyle = hurt ? '#fff' : '#fcd9b6';
+  ctx.beginPath(); ctx.arc(0, headY, headR, 0, Math.PI*2); ctx.fill();
+
+  if (hasHelmet) {
+    ctx.fillStyle = '#9ca3af';
+    ctx.beginPath(); ctx.arc(0, headY - headR*0.15, headR*1.05, Math.PI*1.1, Math.PI*1.9); ctx.fill();
+    // Visor glow
+    ctx.fillStyle = '#60a5fa';
+    ctx.shadowColor = 'rgba(96,165,250,0.5)'; ctx.shadowBlur = 5;
+    ctx.fillRect(-headR*0.5, headY - headR*0.15, headR, headR*0.2);
+    ctx.shadowBlur = 0;
+  } else {
+    // Hair
+    ctx.fillStyle = '#4a3728';
+    ctx.beginPath(); ctx.arc(0, headY - headR*0.2, headR*0.9, Math.PI, 0); ctx.fill();
+  }
+
+  // Eyes
+  ctx.fillStyle = '#333';
+  const eyes = p.facing * 2 * s;
+  ctx.beginPath(); ctx.arc(-2*s + eyes, headY - 1, 1.5*s, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(3*s + eyes, headY - 1, 1.5*s, 0, Math.PI*2); ctx.fill();
+
+  // Weapon in hand
+  const wp = WEAPONS[p.weapon];
+  ctx.font = `${16*s}px serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(wp.icon, p.facing * 14*s, -2*s);
+
+  // Attack arc
+  if (p.attacking) {
+    const r = WEAPONS[p.weapon].range * s;
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 3*s; ctx.lineCap='round';
+    const prog = p.attackTimer / 10;
+    const arc = prog * Math.PI * 0.7;
+    const sA = -0.3 - arc, eA = -0.3;
+    ctx.beginPath();
+    ctx.arc(0, -bh*0.15, r*0.8, p.facing>0 ? sA : Math.PI-eA, p.facing>0 ? eA : Math.PI-sA);
+    ctx.stroke();
+  }
+
+  // 3D glow on armor
+  if (hasArmor) {
+    ctx.shadowColor = 'rgba(96,165,250,0.2)'; ctx.shadowBlur = 8;
+    ctx.fillStyle = 'rgba(96,165,250,0)'; ctx.fillRect(-bw/2, -bh/2, bw, bh);
+    ctx.shadowBlur = 0;
+  }
+}
+
+function drawEnemy3D(e, s) {
+  const flash = e.hurtTimer > 0;
+  const bw = 20*s, bh = 24*s;
+
+  // Torso
+  const grad = ctx.createLinearGradient(-bw/2,-bh/2,bw/2,-bh/2);
+  grad.addColorStop(0,'#7f1d1d'); grad.addColorStop(0.5,'#991b1b'); grad.addColorStop(1,'#7f1d1d');
+  ctx.fillStyle = flash ? '#fff' : grad;
+  ctx.fillRect(-bw/2, -bh/2, bw, bh);
+
+  // Legs
+  ctx.fillStyle = flash ? '#fff' : '#4a1a1a';
+  ctx.fillRect(-bw*0.3, bh/2, 5*s, 7*s);
+  ctx.fillRect(bw*0.3-5*s, bh/2, 5*s, 7*s);
+
+  // Head
+  const hr = 8*s, hy = -bh/2 - hr*0.3;
+  ctx.fillStyle = flash ? '#fff' : '#fcd9b6';
+  ctx.beginPath(); ctx.arc(0, hy, hr, 0, Math.PI*2); ctx.fill();
+
+  // Angry eyes
+  ctx.fillStyle = '#ff4444';
+  ctx.shadowColor = 'rgba(255,68,68,0.3)'; ctx.shadowBlur = 4;
+  const ee = e.facing * 2 * s;
+  ctx.beginPath(); ctx.arc(-2*s+ee, hy-1, 1.3*s, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(3*s+ee, hy-1, 1.3*s, 0, Math.PI*2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Weapon
+  if (e.weapon !== 'fist') {
+    const wp = WEAPONS[e.weapon];
+    ctx.font = `${13*s}px serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(wp.icon, e.facing*12*s, -1*s);
+  }
+
+  // HP bar (3D)
+  const hpW = 26*s;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.fillRect(-hpW/2, -bh/2-7*s, hpW, 4*s);
+  ctx.fillStyle = e.hp/e.maxHp > 0.5 ? '#4ade80' : '#ef4444';
+  ctx.fillRect(-hpW/2, -bh/2-7*s, hpW*(e.hp/e.maxHp), 4*s);
+}
+
+function drawItems3D() {
+  state.items.forEach((item) => {
+    const s = scale3D(item.y);
+    const offX = (item.x - W/2) * s + W/2;
+    const offY = item.y;
+    const bobY = Math.sin(item.bob) * 3 * s;
+
+    ctx.save();
+    ctx.translate(offX, offY + bobY);
+
+    // Glow
+    let glowC = 'rgba(255,215,0,0.12)';
+    if (item.type==='heart') glowC = 'rgba(255,77,109,0.15)';
+    else if (item.type==='armor'||item.type==='pants'||item.type==='helmet') glowC = 'rgba(96,165,250,0.12)';
+    ctx.shadowColor = glowC.replace('0.12','0.4'); ctx.shadowBlur = 15*s;
+    ctx.fillStyle = glowC;
+    ctx.beginPath(); ctx.arc(0, 0, 16*s, 0, Math.PI*2); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Item body (3D sphere/box)
+    if (item.type === 'heart') {
+      ctx.fillStyle = '#ff4d6d'; ctx.shadowColor = 'rgba(255,77,109,0.4)'; ctx.shadowBlur = 10*s;
+      ctx.beginPath(); ctx.arc(0, 0, 8*s, 0, Math.PI*2); ctx.fill();
+      ctx.shadowBlur = 0;
+    } else if (item.type === 'armor') {
+      ctx.fillStyle = '#6b7280';
+      ctx.fillRect(-8*s, -7*s, 16*s, 14*s);
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(-5*s, -4*s, 10*s, 4*s);
+    } else if (item.type === 'pants') {
+      ctx.fillStyle = '#374151';
+      ctx.fillRect(-6*s, -9*s, 12*s, 18*s);
+    } else if (item.type === 'helmet') {
+      ctx.fillStyle = '#9ca3af';
+      ctx.beginPath(); ctx.arc(0, -2*s, 8*s, Math.PI*1.1, Math.PI*1.9); ctx.fill();
+    } else {
+      // Weapon 3D
+      const wp = WEAPONS[item.type];
+      ctx.font = `${18*s}px serif`;
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText(wp.icon, 0, 0);
+    }
+
+    ctx.restore();
+  });
+}
+
+function drawProjectiles3D() {
+  state.projectiles.forEach((pr) => {
+    const s = scale3D(pr.y);
+    const offX = (pr.x - W/2) * s + W/2;
+    ctx.save(); ctx.translate(offX, pr.y);
+    const wp = WEAPONS[pr.type];
+    // Speed trail
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.lineWidth = 2*s;
+    ctx.beginPath(); ctx.moveTo(-pr.vx*3*s, 0); ctx.lineTo(0, 0); ctx.stroke();
+    ctx.font = `${14*s}px serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(wp.icon, 0, 0);
+    ctx.restore();
+  });
+}
+
+function drawParticles3D() {
+  state.particles.forEach((pt) => {
+    const s = scale3D(pt.y);
+    const offX = (pt.x - W/2) * s + W/2;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, pt.life);
+    ctx.translate(offX, pt.y);
+    const sz = pt.size * pt.life * s;
+    if (pt.slash) {
+      ctx.rotate(Math.atan2(pt.vy, pt.vx)); ctx.fillStyle = pt.color;
+      ctx.fillRect(-sz/2, -1*s, sz, 2*s);
+    } else {
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(0, 0, sz, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  drawGround();
+  drawItems3D();
+
+  // Enemies
+  state.enemies.forEach((e) => drawEntity3D(e, false));
+
+  // Player
+  drawEntity3D(state.player, true);
+
+  drawProjectiles3D();
+  drawParticles3D();
+
+  // Overlays
+  if (state.gameOver) {
+    ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#fff'; ctx.font='bold 40px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('GAME OVER', W/2, H/2-30);
+    ctx.font='18px sans-serif'; ctx.fillStyle='#ffd700';
+    ctx.fillText(`Điểm: ${state.score}`, W/2, H/2+20);
+    ctx.fillStyle='rgba(255,255,255,0.4)'; ctx.font='14px sans-serif';
+    ctx.fillText('Bấm Enter để chơi lại', W/2, H/2+60);
+  }
+  if (state.waveDelay>20&&state.wave>1) {
+    ctx.fillStyle=`rgba(255,215,0,${(state.waveDelay-20)/10})`;
+    ctx.font='bold 36px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText(`ĐỢT ${state.wave}`, W/2, H/2);
+  }
+  if (state.comboCount>=3) {
+    ctx.fillStyle='#ffd700'; ctx.font='bold 16px sans-serif'; ctx.textAlign='center';
+    ctx.fillText(`🔥 COMBO x${state.comboCount}`, W/2, 30);
+  }
+}
+
+function updateUI() {
+  const p=state.player;
+  const pct=Math.max(0,(p.hp/p.maxHp)*100);
+  hpFill.style.width=pct+'%'; hpFill.className='hp-fill'+(pct>30?' good':'');
+  const wp=WEAPONS[p.weapon]; weaponIcon.textContent=wp.icon; weaponName.textContent=`${wp.name}${p.bonusDmg>0?` +${p.bonusDmg}`:''}`;
+  scoreDisplay.textContent=state.score;
+  if (p.armor.length>0) {
+    const icons={armor:'🛡️',pants:'👖',helmet:'⛑️'};
+    let html=''; p.armor.forEach(a=>{html+=`<span class="owned">${icons[a]||'?'}</span>`;});
+    html+=`<span style="font-size:10px;color:rgba(255,255,255,0.3);margin-left:2px;">+${p.bonusHp}HP</span>`;
+    armorDisplay.innerHTML=html;
+  } else armorDisplay.innerHTML='';
+}
+function gameOver() { state.gameOver=true; }
+
+document.addEventListener('keydown',(e)=>{if(e.key==='Enter'&&state.gameOver)initGame();});
+
+initGame();
+(function loop(){ update(); draw(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>

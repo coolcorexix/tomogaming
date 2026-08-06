@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Pixel Bida Pro</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; background: #0a0a1a; image-rendering: pixelated; touch-action: none; }
+    canvas { display: block; image-rendering: pixelated; }
+    #ui { position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; }
+    #sb { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,0.75); padding: 4px 16px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.1); z-index: 10; }
+    #sb .s { font: 700 18px/1 monospace; min-width: 20px; text-align: center; }
+    #sb .p1 { color: #ffdd44; } #sb .p2 { color: #44ddff; }
+    #sb .vs { color: #555; font-size: 10px; }
+    #ctrl { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); font: 400 10px/1 monospace; color: rgba(255,255,255,0.25); text-align: center; pointer-events: none; z-index: 10; }
+    #turn { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); font: 700 13px/1 monospace; padding: 4px 14px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.5); transition: color 0.3s; z-index: 10; }
+    #win { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.92); border: 3px solid #ffd700; border-radius: 14px; padding: 20px 36px; text-align: center; display: none; pointer-events: auto; z-index: 20; }
+    #win h2 { font: 800 24px/1 monospace; color: #ffd700; margin-bottom: 4px; }
+    #win p { color: #ccc; font-size: 13px; margin-bottom: 10px; font-family: monospace; }
+    #win button { background: #ffd700; color: #111; border: none; font: 700 13px/1 monospace; padding: 6px 20px; border-radius: 8px; cursor: pointer; }
+    #power-bar { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); width: 140px; height: 6px; background: rgba(0,0,0,0.6); border-radius: 4px; border: 1px solid rgba(255,255,255,0.1); overflow: hidden; z-index: 10; }
+    #power-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #44cc44, #ffcc00, #ff4444, #ff00ff); border-radius: 4px; transition: width 0.03s; }
+    #power-label { position: absolute; bottom: 46px; left: 50%; transform: translateX(-50%); font: 600 8px/1 monospace; color: rgba(255,255,255,0.2); z-index: 10; }
+    #combo { position: absolute; top: 80px; right: 16px; font: 800 16px/1 monospace; color: #ffd700; opacity: 0; transition: opacity 0.3s; z-index: 10; text-shadow: 0 0 20px rgba(255,215,0,0.5); }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="ui">
+    <div id="sb"><span class="s p1" id="s1">0</span><span class="vs">VS</span><span class="s p2" id="s2">0</span></div>
+    <div id="turn">🎯 LƯỢT BẠN (👈 VÀNG)</div>
+    <div id="combo"></div>
+    <div id="power-label">LỰC • SẮC BÉN</div>
+    <div id="power-bar"><div id="power-fill"></div></div>
+    <div id="ctrl">Kéo chuột từ bi cái để ngắm · Thả để sút · 🔥 Càng mạnh càng nhiều hiệu ứng</div>
+    <div id="win"><h2 id="wt">🏆 BẠN THẮNG!</h2><p id="ws"></p><button id="rb">CHƠI LẠI</button></div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    let W, H, dpr;
+    function resize() {
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      calcTable();
+    }
+    window.addEventListener('resize', resize);
+
+    let TW, TH, TL, TT;
+    function calcTable() {
+      TW = Math.min(W * 0.78, 500);
+      TH = Math.min(H * 0.68, 290);
+      TL = (W - TW) / 2;
+      TT = (H - TH) / 2;
+    }
+    calcTable();
+    const RAD = 11, HOLE_R = 27;
+    const FRICTION = 0.985, WALL_BOUNCE = 0.5;
+
+    function getHoles() {
+      return [
+        { x: TL + 2, y: TT + 2 },
+        { x: TL + TW / 2, y: TT + 1 },
+        { x: TL + TW - 2, y: TT + 2 },
+        { x: TL + 2, y: TT + TH - 2 },
+        { x: TL + TW / 2, y: TT + TH - 1 },
+        { x: TL + TW - 2, y: TT + TH - 2 },
+      ];
+    }
+
+    // --- HIỆU ỨNG ---
+    class Particle {
+      constructor(x, y, vx, vy, life, color, size) {
+        this.x = x; this.y = y;
+        this.vx = vx; this.vy = vy;
+        this.life = life; this.maxLife = life;
+        this.color = color; this.size = size || 4;
+      }
+    }
+
+    class Trail {
+      constructor(x, y, color) {
+        this.x = x; this.y = y;
+        this.life = 1; this.color = color;
+      }
+    }
+
+    let particles = [];
+    let trails = [];
+    let screenShake = { x: 0, y: 0, intensity: 0 };
+    let comboCount = 0;
+    let comboEl = document.getElementById('combo');
+    let lastHitTime = 0;
+
+    function spawnHitEffect(x, y, power, color = '#ffd700') {
+      const count = Math.floor(power * 3);
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * power * 0.8;
+        const colors = ['#ffd700', '#ff8800', '#ffffff', '#ff4444', '#ffdd44', '#44ddff'];
+        particles.push(new Particle(
+          x, y,
+          Math.cos(angle) * speed, Math.sin(angle) * speed,
+          15 + Math.random() * 20,
+          colors[Math.floor(Math.random() * colors.length)],
+          2 + Math.random() * 3
+        ));
+      }
+      // Star burst
+      for (let i = 0; i < Math.floor(power * 1.5); i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 0.5 + Math.random() * 2;
+        particles.push(new Particle(x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, 25 + Math.random() * 15, '#ffffff', 1));
+      }
+      screenShake.intensity = Math.min(8, power * 0.6);
+      comboCount++;
+      if (Date.now() - lastHitTime < 2000) {
+        comboEl.textContent = `🔥 x${comboCount}`;
+        comboEl.style.opacity = '1';
+      } else {
+        comboCount = 1;
+        comboEl.textContent = `🔥 x1`;
+        comboEl.style.opacity = '1';
+      }
+      lastHitTime = Date.now();
+      setTimeout(() => { comboEl.style.opacity = '0'; }, 1500);
+    }
+
+    function spawnPocketEffect(x, y) {
+      for (let i = 0; i < 20; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 3;
+        const colors = ['#ffd700', '#00ff88', '#44ddff', '#ff88ff', '#ffffff'];
+        particles.push(new Particle(x, y, Math.cos(angle) * speed, Math.sin(angle) * speed, 20 + Math.random() * 15, colors[Math.floor(Math.random() * colors.length)], 2 + Math.random() * 4));
+      }
+      screenShake.intensity = Math.min(5, 3);
+    }
+
+    function updateEffects() {
+      // Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx; p.y += p.vy;
+        p.vx *= 0.96; p.vy *= 0.96;
+        p.vy += 0.05;
+        p.life--;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      // Trails
+      for (let i = trails.length - 1; i >= 0; i--) {
+        const t = trails[i];
+        t.life -= 0.04;
+        if (t.life <= 0) trails.splice(i, 1);
+      }
+
+      // Screen shake
+      if (screenShake.intensity > 0.5) {
+        screenShake.x = (Math.random() - 0.5) * screenShake.intensity;
+        screenShake.y = (Math.random() - 0.5) * screenShake.intensity;
+        screenShake.intensity *= 0.88;
+      } else {
+        screenShake.x = 0; screenShake.y = 0; screenShake.intensity = 0;
+      }
+    }
+
+    // --- NHÂN VẬT (người đánh bida) ---
+    function drawPlayer(side, isAiming, aimAngle) {
+      const isLeft = side === 'home';
+      const px = isLeft ? TL - 32 : TL + TW + 18;
+      const py = TT + TH / 2 + 6;
+      const s = 1.3;
+      const dir = isLeft ? 1 : -1;
+
+      ctx.save();
+
+      // Turn glow
+      if ((isLeft && playerTurn === 1) || (!isLeft && playerTurn === 2)) {
+        ctx.shadowColor = isLeft ? '#ffdd44' : '#44ddff';
+        ctx.shadowBlur = 20;
+        ctx.fillStyle = isLeft ? 'rgba(255,221,68,0.08)' : 'rgba(68,221,255,0.08)';
+        ctx.beginPath();
+        ctx.arc(px, py - 2, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.2)';
+      ctx.fillRect(px - 10 * s * dir, py + 28 * s, 20 * s, 5 * s);
+
+      // Body
+      ctx.fillStyle = isLeft ? '#223366' : '#662244';
+      ctx.fillRect(px - 8 * s * dir, py - 12 * s, 16 * s * dir, 26 * s);
+
+      // Arms
+      ctx.fillStyle = '#ffdbb8';
+      const aAngle = isAiming ? -0.3 : 0.2;
+      if (isLeft) {
+        ctx.fillRect(px - 12 * s * dir + Math.cos(aAngle) * 5 * s, py - 5 * s + Math.sin(aAngle) * 5 * s, 4 * s, 16 * s);
+        ctx.fillRect(px + 8 * s * dir, py - 3 * s, 4 * s, 14 * s);
+      } else {
+        ctx.fillRect(px - 8 * s, py - 3 * s, 4 * s, 14 * s);
+        ctx.fillRect(px + 12 * s - Math.cos(aAngle) * 5 * s, py - 5 * s + Math.sin(aAngle) * 5 * s, -4 * s, 16 * s);
+      }
+
+      // Head
+      ctx.fillStyle = '#ffdbb8';
+      ctx.fillRect(px - 7 * s * dir, py - 22 * s, 14 * s * dir, 12 * s);
+
+      // Hair
+      ctx.fillStyle = isLeft ? '#442200' : '#222222';
+      ctx.fillRect(px - 7 * s * dir, py - 25 * s, 14 * s * dir, 5 * s);
+      ctx.fillRect(px - 8 * s * dir, py - 21 * s, 4 * s * dir, 4 * s);
+
+      // Eyes
+      ctx.fillStyle = '#222';
+      const eyeDir = dir * (isAiming ? 0 : 1);
+      ctx.fillRect(px - 4 * s * dir + eyeDir, py - 18 * s, 3 * s, 3 * s);
+      ctx.fillRect(px + 2 * s * dir + eyeDir, py - 18 * s, 3 * s, 3 * s);
+
+      // Turn badge
+      ctx.fillStyle = isLeft ? '#ffdd44' : '#44ddff';
+      ctx.font = 'bold 7px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(isLeft ? '👇 BẠN' : '🤖 AI', px, py - 28 * s);
+
+      // Vest
+      ctx.fillStyle = isLeft ? '#334477' : '#774455';
+      ctx.fillRect(px - 5 * s * dir, py + 2 * s, 10 * s * dir, 10 * s);
+
+      // Legs
+      ctx.fillStyle = isLeft ? '#222244' : '#442222';
+      ctx.fillRect(px - 6 * s * dir, py + 14 * s, 5 * s * dir, 12 * s);
+      ctx.fillRect(px + 1 * s * dir, py + 14 * s, 5 * s * dir, 12 * s);
+
+      // Shoes
+      ctx.fillStyle = '#111';
+      ctx.fillRect(px - 7 * s * dir, py + 25 * s, 6 * s * dir, 4 * s);
+      ctx.fillRect(px + 1 * s * dir, py + 25 * s, 6 * s * dir, 4 * s);
+
+      // Cue stick in hand
+      if (isAiming) {
+        ctx.shadowColor = 'rgba(0,0,0,0.2)';
+        ctx.shadowBlur = 4;
+        ctx.strokeStyle = '#B8860B';
+        ctx.lineWidth = 5;
+        const cueLen = 90;
+        const cx = isLeft ? px - 7 * s * dir + Math.cos(aimAngle) * 7 * s : px + 7 * s * dir + Math.cos(aimAngle) * 7 * s;
+        const cy = py + 2 * s + Math.sin(aimAngle) * 7 * s;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(aimAngle) * cueLen * dir, cy + Math.sin(aimAngle) * cueLen * dir);
+        ctx.stroke();
+        ctx.strokeStyle = '#8B6914';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(aimAngle) * cueLen * dir, cy + Math.sin(aimAngle) * cueLen * dir);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        // Cue tip
+        ctx.fillStyle = isLeft ? '#4488ff' : '#ff4488';
+        ctx.shadowColor = isLeft ? 'rgba(68,136,255,0.3)' : 'rgba(255,68,136,0.3)';
+        ctx.shadowBlur = 4;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(aimAngle) * cueLen * dir, cy + Math.sin(aimAngle) * cueLen * dir, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+    }
+
+    // --- BALL ---
+    class Ball {
+      constructor(x, y, r, color, label = '', isCue = false) {
+        this.x = x; this.y = y; this.r = r;
+        this.color = color; this.label = label;
+        this.isCue = isCue;
+        this.vx = 0; this.vy = 0;
+        this.alive = true;
+        this.trail = [];
+      }
+    }
+
+    let balls = [];
+    let playerTurn = 1, score1 = 0, score2 = 0;
+    let isAiming = false, shooting = false, waiting = false;
+    let aimStartX = 0, aimStartY = 0, aimEndX = 0, aimEndY = 0;
+    let gameRunning = true;
+    let pocketedThisShot = 0;
+
+    function initBalls() {
+      const cx = TL + TW * 0.25, cy = TT + TH / 2;
+      const gap = RAD * 2 + 1.5;
+      const result = [];
+
+      result.push(new Ball(cx - 70, cy, RAD, '#ffffff', '', true));
+
+      const colors = ['#ffdd00','#0033cc','#ff0000','#330099','#ff8800','#006600','#880000','#000066','#ff6600','#00aa00','#660000','#000088','#ff4400','#004400','#440000'];
+      const rackX = TL + TW * 0.72;
+      let idx = 0;
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col <= row; col++) {
+          if (idx >= colors.length) break;
+          const bx = rackX + row * gap;
+          const by = cy - row * gap / 2 + col * gap;
+          const isLast = idx === colors.length - 1;
+          result.push(new Ball(bx, by, RAD, isLast ? '#000000' : colors[idx], String(idx + 1)));
+          idx++;
+        }
+      }
+      return result;
+    }
+
+    function resetGame() {
+      calcTable();
+      balls = initBalls();
+      particles = [];
+      trails = [];
+      playerTurn = 1; score1 = 0; score2 = 0;
+      isAiming = false; shooting = false; waiting = false;
+      pocketedThisShot = 0; gameRunning = true;
+      comboCount = 0; comboEl.style.opacity = '0';
+      document.getElementById('s1').textContent = '0';
+      document.getElementById('s2').textContent = '0';
+      document.getElementById('turn').textContent = '🎯 LƯỢT BẠN 👈 VÀNG';
+      document.getElementById('turn').style.color = '#ffdd44';
+      document.getElementById('turn').style.borderColor = '#ffdd44';
+      document.getElementById('win').style.display = 'none';
+      document.getElementById('power-fill').style.width = '0%';
+    }
+
+    function getCue() { return balls.find(b => b.isCue && b.alive); }
+
+    function isMoving() {
+      return balls.some(b => b.alive && (Math.abs(b.vx) > 0.05 || Math.abs(b.vy) > 0.05));
+    }
+
+    function updatePhysics() {
+      for (const b of balls) {
+        if (!b.alive) continue;
+
+        // Trail
+        if (Math.abs(b.vx) > 0.5 || Math.abs(b.vy) > 0.5) {
+          trails.push(new Trail(b.x, b.y, b.isCue ? 'rgba(255,255,255,0.4)' : b.color + '66'));
+        }
+
+        b.x += b.vx; b.y += b.vy;
+        b.vx *= FRICTION; b.vy *= FRICTION;
+        if (Math.abs(b.vx) < 0.03 && Math.abs(b.vy) < 0.03) { b.vx = 0; b.vy = 0; }
+
+        // Wall (bỏ qua nếu gần lỗ để bi lăn vào)
+        const lx = TL + 10, rx = TL + TW - 10;
+        const ty = TT + 10, by = TT + TH - 10;
+        let nearHole = false;
+        for (const h of getHoles()) {
+          if (Math.hypot(b.x - h.x, b.y - h.y) < HOLE_R + 10) { nearHole = true; break; }
+        }
+        if (!nearHole) {
+          if (b.x - b.r < lx) { b.x = lx + b.r; b.vx *= -WALL_BOUNCE; b.vx *= 0.8; spawnHitEffect(b.x, b.y, 2, '#888888'); }
+          if (b.x + b.r > rx) { b.x = rx - b.r; b.vx *= -WALL_BOUNCE; b.vx *= 0.8; spawnHitEffect(b.x, b.y, 2, '#888888'); }
+          if (b.y - b.r < ty) { b.y = ty + b.r; b.vy *= -WALL_BOUNCE; b.vy *= 0.8; spawnHitEffect(b.x, b.y, 2, '#888888'); }
+          if (b.y + b.r > by) { b.y = by - b.r; b.vy *= -WALL_BOUNCE; b.vy *= 0.8; spawnHitEffect(b.x, b.y, 2, '#888888'); }
+        } else {
+          // Soft limiter near holes
+          if (b.x < TL - 2) { b.x = TL - 2; b.vx *= -0.2; }
+          if (b.x > TL + TW + 2) { b.x = TL + TW + 2; b.vx *= -0.2; }
+          if (b.y < TT - 2) { b.y = TT - 2; b.vy *= -0.2; }
+          if (b.y > TT + TH + 2) { b.y = TT + TH + 2; b.vy *= -0.2; }
+        }
+
+        // Hole (có lực hút khi gần lỗ)
+        for (const h of getHoles()) {
+          const dx = h.x - b.x, dy = h.y - b.y;
+          const dist2 = dx * dx + dy * dy;
+          // Hút mạnh vào lỗ khi ở gần
+          if (dist2 < (HOLE_R + 8) * (HOLE_R + 8) && dist2 > 1 && b.alive) {
+            const pull = 0.06;
+            b.vx += dx * pull;
+            b.vy += dy * pull;
+          }
+          if (dist2 < HOLE_R * HOLE_R && b.alive) {
+            b.alive = false;
+            spawnPocketEffect(b.x, b.y);
+            if (b.isCue) {
+              b.x = TL + TW * 0.25;
+              b.y = TT + TH / 2;
+              b.vx = 0; b.vy = 0;
+              setTimeout(() => { b.alive = true; }, 300);
+              pocketedThisShot = -1;
+            } else {
+              pocketedThisShot++;
+              if (playerTurn === 1) score1++;
+              else score2++;
+              document.getElementById('s1').textContent = score1;
+              document.getElementById('s2').textContent = score2;
+              if (score1 + score2 >= 15) {
+                gameRunning = false;
+                document.getElementById('wt').textContent = score1 > score2 ? '🏆 BẠN THẮNG!' : '😢 AI THẮNG!';
+                document.getElementById('ws').textContent = `${score1} - ${score2}`;
+                document.getElementById('win').style.display = 'block';
+              }
+            }
+          }
+        }
+
+        // Ball-ball collision
+        for (const other of balls) {
+          if (other === b || !other.alive || !b.alive) continue;
+          const dx = other.x - b.x, dy = other.y - b.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = b.r + other.r;
+          if (dist < minDist && dist > 0.01) {
+            const overlap = (minDist - dist) / 2;
+            const nx = dx / dist, ny = dy / dist;
+            b.x -= nx * overlap; b.y -= ny * overlap;
+            other.x += nx * overlap; other.y += ny * overlap;
+            const dvx = b.vx - other.vx, dvy = b.vy - other.vy;
+            const dot = dvx * nx + dvy * ny;
+            if (dot > 0) {
+              const hitPower = Math.abs(dot);
+              b.vx -= dot * nx * 0.95; b.vy -= dot * ny * 0.95;
+              other.vx += dot * nx * 0.95; other.vy += dot * ny * 0.95;
+              spawnHitEffect((b.x + other.x) / 2, (b.y + other.y) / 2, Math.min(5, hitPower * 0.5));
+            }
+          }
+        }
+      }
+    }
+
+    function switchTurn() {
+      playerTurn = playerTurn === 1 ? 2 : 1;
+      waiting = playerTurn === 2; // Chặn click khi AI đánh
+      const el = document.getElementById('turn');
+      if (playerTurn === 1) {
+        el.textContent = '🎯 LƯỢT BẠN 👈 VÀNG';
+        el.style.color = '#ffdd44';
+        el.style.borderColor = '#ffdd44';
+      } else {
+        el.textContent = '🤖 LƯỢT AI 👉 XANH';
+        el.style.color = '#44ddff';
+        el.style.borderColor = '#44ddff';
+        setTimeout(aiShoot, 400);
+      }
+    }
+
+    // --- AI (đánh chân thật như người) ---
+    let aiState = 'idle'; // idle, aiming, shooting
+    let aiTimer = 0;
+    let aiTargetX = 0, aiTargetY = 0;
+    let aiPower = 0;
+    let aiAimAngle = 0;
+    let aiEndX = 0, aiEndY = 0;
+
+    function aiShoot() {
+      if (!gameRunning || playerTurn !== 2) return;
+      const cue = getCue();
+      if (!cue) return;
+      const targets = balls.filter(b => b.alive && !b.isCue);
+      if (!targets.length) return;
+
+      // Chọn mục tiêu thông minh
+      let best = null, bestScore = -Infinity;
+      for (const t of targets) {
+        let score = 0;
+        const d = Math.hypot(t.x - cue.x, t.y - cue.y);
+        // Ưu tiên bi gần lỗ
+        for (const h of getHoles()) {
+          const hd = Math.hypot(t.x - h.x, t.y - h.y);
+          if (hd < 60) score += 30 - hd * 0.3; // Gần lỗ = dễ ăn
+        }
+        // Ưu tiên bi gần bi cái (dễ đánh trúng)
+        if (d < 100) score += 20 - d * 0.1;
+        // Tránh bi quá xa
+        if (d > 200) score -= 10;
+        // Ngẫu nhiên (tạo phong cách)
+        score += (Math.random() - 0.5) * 15;
+        if (score > bestScore) { best = t; bestScore = score; }
+      }
+      if (!best) return;
+
+      // Tính góc ngắm + sai số (tay nghề AI)
+      const skill = 0.7 + Math.random() * 0.3; // 70-100% accuracy
+      const error = (1 - skill) * 25;
+      const tx = best.x + (Math.random() - 0.5) * error;
+      const ty = best.y + (Math.random() - 0.5) * error;
+
+      // Tính lực (cân nhắc khoảng cách)
+      const dist = Math.hypot(tx - cue.x, ty - cue.y);
+      const basePower = Math.min(10, 2 + dist * 0.04);
+      const powerVariation = 0.8 + Math.random() * 0.4; // 80-120%
+      aiPower = basePower * powerVariation;
+
+      // Lưu target để hiển thị ngắm
+      aiTargetX = tx;
+      aiTargetY = ty;
+      aiAimAngle = Math.atan2(ty - cue.y, tx - cue.x);
+      aiEndX = cue.x - Math.cos(aiAimAngle) * 60;
+      aiEndY = cue.y - Math.sin(aiAimAngle) * 60;
+
+      // Bắt đầu quá trình ngắm (có delay để người chơi thấy)
+      aiState = 'aiming';
+      aiTimer = 400 + Math.random() * 600; // 0.4-1s ngắm
+
+      // Hiệu ứng ngắm: AI di chuyển cơ qua lại
+      let aimPhase = 0;
+      const aimInterval = setInterval(() => {
+        if (aiState !== 'aiming' || !gameRunning) { clearInterval(aimInterval); return; }
+        aimPhase += 0.3 + Math.random() * 0.3;
+        const wobble = Math.sin(aimPhase) * 4;
+        aiEndX = cue.x - Math.cos(aiAimAngle) * (60 + wobble);
+        aiEndY = cue.y - Math.sin(aiAimAngle) * (60 + wobble);
+      }, 80);
+
+      setTimeout(() => {
+        clearInterval(aimInterval);
+        if (!gameRunning || playerTurn !== 2) return;
+        if (aiState === 'aiming') {
+          aiState = 'shooting';
+          // Cú đánh cuối cùng - chỉnh lại góc
+          const finalError = (Math.random() - 0.5) * 4;
+          const finalAngle = aiAimAngle + finalError * 0.02;
+          const dx = Math.cos(finalAngle);
+          const dy = Math.sin(finalAngle);
+          const power = Math.max(2, aiPower);
+
+          cue.vx = dx * power;
+          cue.vy = dy * power;
+          shooting = true;
+          pocketedThisShot = 0;
+          spawnHitEffect(cue.x, cue.y, power, '#44ddff');
+
+          setTimeout(() => { aiState = 'idle'; }, 200);
+        }
+      }, aiTimer);
+    }
+
+    // Hàm lấy góc ngắm AI cho nhân vật
+    function getAIAim() {
+      if (playerTurn === 2 && (aiState === 'aiming' || aiState === 'shooting')) {
+        return { angle: aiAimAngle, aiming: true, endX: aiEndX, endY: aiEndY };
+      }
+      return { angle: Math.PI * 0.2, aiming: false, endX: 0, endY: 0 };
+    }
+
+    // --- INPUT ---
+    function getMousePos(e) {
+      const r = canvas.getBoundingClientRect();
+      return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
+    }
+
+    canvas.addEventListener('mousedown', e => {
+      if (!gameRunning || playerTurn !== 1 || isMoving() || waiting) return;
+      const p = getMousePos(e);
+      const cue = getCue();
+      if (cue && Math.hypot(p.x - cue.x, p.y - cue.y) < 40) {
+        isAiming = true;
+        aimStartX = cue.x; aimStartY = cue.y;
+        aimEndX = p.x; aimEndY = p.y;
+      }
+    });
+    canvas.addEventListener('mousemove', e => { if (!isAiming) return; const p = getMousePos(e); aimEndX = p.x; aimEndY = p.y; });
+    canvas.addEventListener('mouseup', e => {
+      if (!isAiming) return;
+      isAiming = false;
+      const cue = getCue();
+      if (!cue) return;
+      const dx = aimEndX - aimStartX, dy = aimEndY - aimStartY;
+      if (Math.hypot(dx, dy) < 5) return;
+      const power = Math.min(12, Math.hypot(dx, dy) * 0.07);
+      const ndx = aimStartX - aimEndX, ndy = aimStartY - aimEndY;
+      const nd = Math.hypot(ndx, ndy) || 1;
+      cue.vx = (ndx / nd) * power;
+      cue.vy = (ndy / nd) * power;
+      shooting = true;
+      pocketedThisShot = 0;
+      spawnHitEffect(cue.x, cue.y, power);
+    });
+
+    // Touch
+    canvas.addEventListener('touchstart', e => {
+      if (!gameRunning || playerTurn !== 1 || isMoving() || waiting) return;
+      const t = e.touches[0];
+      const r = canvas.getBoundingClientRect();
+      const mx = (t.clientX - r.left) * (W / r.width), my = (t.clientY - r.top) * (H / r.height);
+      const cue = getCue();
+      if (cue && Math.hypot(mx - cue.x, my - cue.y) < 55) {
+        isAiming = true;
+        aimStartX = cue.x; aimStartY = cue.y;
+        aimEndX = mx; aimEndY = my;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', e => {
+      if (!isAiming) return; const t = e.touches[0];
+      const r = canvas.getBoundingClientRect();
+      aimEndX = (t.clientX - r.left) * (W / r.width); aimEndY = (t.clientY - r.top) * (H / r.height);
+    }, { passive: true });
+    canvas.addEventListener('touchend', e => {
+      if (!isAiming) return; isAiming = false;
+      const cue = getCue(); if (!cue) return;
+      const dx = aimEndX - aimStartX, dy = aimEndY - aimStartY;
+      if (Math.hypot(dx, dy) < 5) return;
+      const power = Math.min(12, Math.hypot(dx, dy) * 0.07);
+      const ndx = aimStartX - aimEndX, ndy = aimStartY - aimEndY;
+      const nd = Math.hypot(ndx, ndy) || 1;
+      cue.vx = (ndx / nd) * power; cue.vy = (ndy / nd) * power;
+      shooting = true; pocketedThisShot = 0;
+      spawnHitEffect(cue.x, cue.y, power);
+    }, { passive: true });
+
+    // --- DRAW ---
+    function draw() {
+      const sx = screenShake.x, sy = screenShake.y;
+      ctx.save();
+
+      // Background
+      ctx.fillStyle = '#0a0a1a';
+      ctx.fillRect(0, 0, W, H);
+
+      // Wallpaper pattern
+      ctx.fillStyle = 'rgba(255,255,255,0.02)';
+      for (let i = 0; i < 40; i++) {
+        const px = (i * 37 + 13) % W;
+        const py = (i * 53 + 7) % H;
+        ctx.fillRect(px, py, 2, 2);
+      }
+
+      // Table shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(TL + 4 + sx, TT + 4 + sy, TW, TH);
+
+      // Table
+      ctx.fillStyle = '#1a6b3a';
+      ctx.fillRect(TL + sx, TT + sy, TW, TH);
+      ctx.strokeStyle = '#5C3A1E';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(TL + sx, TT + sy, TW, TH);
+      ctx.strokeStyle = '#3a2210';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(TL + 4 + sx, TT + 4 + sy, TW - 8, TH - 8);
+      ctx.fillStyle = '#1e7a3e';
+      ctx.fillRect(TL + 10 + sx, TT + 10 + sy, TW - 20, TH - 20);
+
+      // Diamond markers on rails
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      for (let i = 0; i < 7; i++) {
+        const dx = TL + TW * (i + 1) / 8;
+        const dy = TT + TH * (i + 1) / 8;
+        ctx.fillRect(dx - 1 + sx, TT + 6 + sy, 2, 2);
+        ctx.fillRect(dx - 1 + sx, TT + TH - 8 + sy, 2, 2);
+        ctx.fillRect(TL + 6 + sx, dy - 1 + sy, 2, 2);
+        ctx.fillRect(TL + TW - 8 + sx, dy - 1 + sy, 2, 2);
+      }
+
+      // Holes
+      for (const h of getHoles()) {
+        ctx.fillStyle = '#111';
+        ctx.beginPath(); ctx.arc(h.x + sx, h.y + sy, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1a1a1a';
+        ctx.beginPath(); ctx.arc(h.x + sx, h.y + sy, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.beginPath(); ctx.arc(h.x + sx, h.y + sy, 10, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Turn highlight
+      ctx.fillStyle = playerTurn === 1 ? 'rgba(255,221,68,0.06)' : 'rgba(68,221,255,0.06)';
+      ctx.fillRect(TL + 10 + sx, TT + 10 + sy, TW - 20, TH - 20);
+
+      // Trails
+      for (const t of trails) {
+        ctx.globalAlpha = t.life * 0.3;
+        ctx.fillStyle = t.color;
+        ctx.fillRect(t.x - 2 + sx, t.y - 2 + sy, 4, 4);
+      }
+      ctx.globalAlpha = 1;
+
+      // Aim
+      if (isAiming && getCue()) {
+        const cue = getCue();
+        const dx = cue.x - aimEndX, dy = cue.y - aimEndY;
+        const dist = Math.hypot(dx, dy) || 1;
+        const nx = dx / dist, ny = dy / dist;
+        const power = Math.min(12, dist * 0.07);
+
+        // Ghost ball (target preview)
+        ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        ctx.arc(cue.x + nx * 200 + sx, cue.y + ny * 200 + sy, RAD, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Aim line
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cue.x + sx, cue.y + sy);
+        ctx.lineTo(cue.x + nx * 200 + sx, cue.y + ny * 200 + sy);
+        ctx.stroke();
+
+        // Power bar
+        document.getElementById('power-fill').style.width = Math.min(100, power / 12 * 100) + '%';
+
+        // Cue stick (to hơn)
+        const sl = 50 + power * 8;
+        ctx.shadowColor = 'rgba(0,0,0,0.3)';
+        ctx.shadowBlur = 6;
+        // Thân gậy
+        ctx.strokeStyle = '#B8860B';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(cue.x - nx * sl + sx, cue.y - ny * sl + sy);
+        ctx.lineTo(cue.x - nx * 10 + sx, cue.y - ny * 10 + sy);
+        ctx.stroke();
+        // Viền gậy
+        ctx.strokeStyle = '#8B6914';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cue.x - nx * sl + sx, cue.y - ny * sl + sy);
+        ctx.lineTo(cue.x - nx * 10 + sx, cue.y - ny * 10 + sy);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        // Đầu cơ (tip)
+        const tipSize = power > 7 ? 6 : 5;
+        ctx.fillStyle = power > 7 ? '#ff4444' : '#4488ff';
+        ctx.shadowColor = power > 7 ? 'rgba(255,68,68,0.5)' : 'rgba(68,136,255,0.5)';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(cue.x - nx * 10 + sx, cue.y - ny * 10 + sy, tipSize, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Power glow
+        if (power > 6) {
+          ctx.fillStyle = `rgba(255,68,68,${(power - 6) / 6 * 0.15})`;
+          ctx.beginPath();
+          ctx.arc(cue.x + sx, cue.y + sy, 10 + power * 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // AI aim line (hiện đường ngắm của AI cho người xem)
+      if (playerTurn === 2 && aiState === 'aiming' && getCue()) {
+        const cue = getCue();
+        const aiAimLen = 120;
+        const nx = Math.cos(aiAimAngle);
+        const ny = Math.sin(aiAimAngle);
+        ctx.strokeStyle = 'rgba(68,221,255,0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        ctx.moveTo(cue.x + sx, cue.y + sy);
+        ctx.lineTo(cue.x + nx * aiAimLen + sx, cue.y + ny * aiAimLen + sy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Target dot
+        ctx.fillStyle = 'rgba(68,221,255,0.3)';
+        ctx.beginPath();
+        ctx.arc(aiTargetX + sx, aiTargetY + sy, 4, 0, Math.PI * 2);
+        ctx.fill();
+        // Nhấp nháy "AI đang ngắm"
+        if (Math.floor(Date.now() / 300) % 2 === 0) {
+          ctx.fillStyle = 'rgba(68,221,255,0.6)';
+          ctx.font = 'bold 10px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('🎯 ĐANG NGẮM...', cue.x + sx, cue.y - 30 + sy);
+        }
+      }
+
+      if (!isAiming) {
+        document.getElementById('power-fill').style.width = '0%';
+      }
+
+      // Particles
+      for (const p of particles) {
+        ctx.globalAlpha = p.life / p.maxLife;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x + sx - Math.floor(p.size / 2), p.y + sy - Math.floor(p.size / 2), p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // Balls
+      for (const b of balls) {
+        if (!b.alive) continue;
+        const x = Math.round(b.x), y = Math.round(b.y), r = b.r;
+
+        // Glow for high speed balls
+        const speed = Math.hypot(b.vx, b.vy);
+        if (speed > 2) {
+          ctx.fillStyle = b.isCue ? `rgba(255,255,255,${Math.min(0.3, speed * 0.02)})` : `rgba(255,215,0,${Math.min(0.2, speed * 0.015)})`;
+          ctx.beginPath();
+          ctx.arc(x + sx, y + sy, r + 4 + speed, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Shadow đổ
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(x + 3 + sx, y + 5 + sy, r - 1, r * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Viền tối ngoài bi
+        ctx.fillStyle = b.color;
+        ctx.shadowColor = 'rgba(0,0,0,0.4)';
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.arc(x + sx, y + sy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Gradient 3D trên bi
+        const grad = ctx.createRadialGradient(x - r * 0.3 + sx, y - r * 0.35 + sy, r * 0.1, x + sx, y + sy, r);
+        grad.addColorStop(0, 'rgba(255,255,255,0.6)');
+        grad.addColorStop(0.3, 'rgba(255,255,255,0.1)');
+        grad.addColorStop(0.7, 'rgba(0,0,0,0.05)');
+        grad.addColorStop(1, 'rgba(0,0,0,0.3)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x + sx, y + sy, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Viền mỏng
+        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x + sx, y + sy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Điểm sáng
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath();
+        ctx.arc(x - r * 0.25 + sx, y - r * 0.3 + sy, r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (!b.isCue) {
+          ctx.fillStyle = 'rgba(255,255,255,0.9)';
+          ctx.font = `bold ${Math.round(r)}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.shadowColor = 'rgba(0,0,0,0.5)';
+          ctx.shadowBlur = 3;
+          ctx.fillText(b.label, x + sx, y + sy + 0.5);
+          ctx.shadowBlur = 0;
+        }
+      }
+
+      // Draw player characters
+      if (!isMoving()) {
+        const cue = getCue();
+        // Home player (luôn hiện, cầm cơ khi tới lượt)
+        const homeAngle = playerTurn === 1 && isAiming ? Math.atan2(cue.y - aimEndY, cue.x - aimEndX) : Math.PI * 0.8;
+        drawPlayer('home', playerTurn === 1 ? isAiming : false, homeAngle);
+
+        // Away player (AI, hiện bên phải)
+        const aiData = getAIAim();
+        const awayAngle = aiData.aiming ? aiData.angle : Math.PI * 0.2;
+        drawPlayer('away', aiData.aiming, awayAngle);
+      }
+
+      ctx.restore();
+    }
+
+    // --- LOOP ---
+    let last = performance.now();
+    function loop(t) {
+      const dt = Math.min(0.033, (t - last) / 1000);
+      last = t;
+
+      if (gameRunning) {
+        updatePhysics();
+        updateEffects();
+
+        if (shooting && !isMoving()) {
+          shooting = false;
+          if (pocketedThisShot < 0) {
+            // Phạm lỗi (bi cái rơi lỗ) - chuyển lượt
+            waiting = true;
+            setTimeout(() => { switchTurn(); }, 300);
+          } else if (pocketedThisShot > 0) {
+            // Giữ lượt
+            if (playerTurn === 1) waiting = false;
+            else setTimeout(aiShoot, 500); // AI đánh tiếp
+          } else {
+            if (gameRunning) switchTurn();
+            waiting = false;
+          }
+          pocketedThisShot = 0;
+        }
+      }
+
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById('rb').addEventListener('click', resetGame);
+    resize();
+    resetGame();
+    loop(performance.now());
+  </script>
+</body>
+</html>

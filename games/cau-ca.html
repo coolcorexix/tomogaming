@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Câu Cá - Idle Fisher</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: linear-gradient(180deg, #0a1628 0%, #0d2847 40%, #1a5276 100%);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+.game {
+  background: rgba(255,255,255,0.05);
+  backdrop-filter: blur(12px);
+  border-radius: 24px;
+  padding: 28px 36px;
+  width: 500px;
+  border: 1px solid rgba(255,255,255,0.08);
+  box-shadow: 0 25px 60px rgba(0,0,0,0.6);
+}
+.header { text-align: center; margin-bottom: 16px; }
+.title { font-size: 22px; font-weight: 800; color: #7dd3fc; letter-spacing: 1px; }
+.title span { color: #ffd700; }
+.wallet { font-size: 32px; font-weight: 800; color: #ffd700; text-shadow: 0 0 20px rgba(255,215,0,0.2); margin: 4px 0; }
+.wallet-label { color: rgba(255,255,255,0.4); font-size: 11px; text-transform: uppercase; letter-spacing: 2px; }
+
+.fish-area {
+  position: relative;
+  background: linear-gradient(180deg, #0a3d6b, #051a33);
+  border-radius: 16px;
+  height: 200px;
+  margin: 16px 0 12px;
+  border: 1px solid rgba(255,255,255,0.06);
+  overflow: hidden;
+  cursor: pointer;
+}
+.water-line {
+  position: absolute; top: 30%; left: 0; right: 0;
+  height: 2px; background: rgba(255,255,255,0.1);
+  box-shadow: 0 0 20px rgba(59,130,246,0.3);
+}
+.fish {
+  position: absolute; font-size: 36px;
+  animation: swim 4s ease-in-out infinite;
+  transition: top 0.3s, left 0.3s;
+  filter: drop-shadow(0 0 8px rgba(255,255,255,0.1));
+}
+@keyframes swim {
+  0%, 100% { transform: translateX(0) scaleX(1); }
+  25% { transform: translateX(20px) scaleX(1); }
+  75% { transform: translateX(-20px) scaleX(-1); }
+}
+.fish.big { font-size: 48px; }
+.fish.small { font-size: 28px; }
+
+.status-bar {
+  display: flex; gap: 8px; align-items: center; margin: 8px 0 16px;
+}
+.cast-btn {
+  flex: 1; padding: 14px; border: none; border-radius: 12px;
+  font-weight: 700; font-size: 16px; cursor: pointer;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: #fff; box-shadow: 0 4px 16px rgba(14,165,233,0.3);
+  transition: all 0.15s; letter-spacing: 1px;
+}
+.cast-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(14,165,233,0.4); }
+.cast-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+.cast-btn.fishing { background: linear-gradient(135deg, #f59e0b, #dc2626); animation: pulse 1s infinite; }
+@keyframes pulse { 0%, 100% { box-shadow: 0 4px 16px rgba(245,158,11,0.3); } 50% { box-shadow: 0 4px 32px rgba(245,158,11,0.6); } }
+.status-text {
+  padding: 8px 16px; background: rgba(255,255,255,0.05);
+  border-radius: 8px; color: rgba(255,255,255,0.6); font-size: 13px; white-space: nowrap;
+}
+
+.shop { margin-top: 12px; }
+.shop h3 { color: rgba(255,255,255,0.4); font-size: 11px; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.upgrade {
+  flex: 1; min-width: 120px;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 12px; padding: 10px 12px; text-align: center;
+  transition: background 0.2s;
+}
+.upgrade:hover { background: rgba(255,255,255,0.07); }
+.upgrade-icon { font-size: 24px; margin-bottom: 2px; }
+.upgrade-name { color: #fff; font-weight: 600; font-size: 13px; }
+.upgrade-info { color: rgba(255,255,255,0.3); font-size: 11px; }
+.upgrade-buy {
+  margin-top: 6px; padding: 6px 14px; border: none; border-radius: 6px;
+  font-weight: 600; font-size: 12px; cursor: pointer;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  color: #fff; transition: all 0.15s;
+}
+.upgrade-buy:hover:not(:disabled) { filter: brightness(1.2); }
+.upgrade-buy:disabled { opacity: 0.3; cursor: not-allowed; }
+
+.collection {
+  margin-top: 14px; padding-top: 12px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
+.collection h3 { color: rgba(255,255,255,0.4); font-size: 11px; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; }
+.fish-list { display: flex; gap: 6px; flex-wrap: wrap; }
+.fish-card {
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 8px; padding: 6px 10px; text-align: center; min-width: 60px;
+}
+.fish-card .emoji { font-size: 20px; }
+.fish-card .fcount { color: #ffd700; font-size: 13px; font-weight: 700; }
+.fish-card .fval { color: rgba(255,255,255,0.3); font-size: 10px; }
+</style>
+</head>
+<body>
+
+<div class="game">
+  <div class="header">
+    <div class="title">🎣 <span>Câu Cá</span> 🎣</div>
+    <div class="wallet-label">SỐ TIỀN</div>
+    <div class="wallet" id="money">0</div>
+  </div>
+
+  <div class="fish-area" id="fishArea">
+    <div class="water-line"></div>
+    <div id="fishContainer"></div>
+  </div>
+
+  <div class="status-bar">
+    <button class="cast-btn" id="castBtn">🎣 Thả câu</button>
+    <div class="status-text" id="statusText">Sẵn sàng</div>
+  </div>
+
+  <div class="shop">
+    <h3>🎯 NÂNG CẤP</h3>
+    <div class="row" id="upgrades"></div>
+  </div>
+
+  <div class="collection">
+    <h3>📦 BỘ SƯU TẬP</h3>
+    <div class="fish-list" id="collection"></div>
+  </div>
+</div>
+
+<script>
+const FISH_TYPES = [
+  { emoji: '🐟', name: 'Cá Rô', minVal: 5, maxVal: 15, weight: 40, minSize: 22, maxSize: 28 },
+  { emoji: '🐠', name: 'Cá Vàng', minVal: 20, maxVal: 50, weight: 25, minSize: 26, maxSize: 34 },
+  { emoji: '🐡', name: 'Cá Nóc', minVal: 40, maxVal: 80, weight: 15, minSize: 30, maxSize: 38 },
+  { emoji: '🦈', name: 'Cá Mập', minVal: 100, maxVal: 250, weight: 8, minSize: 42, maxSize: 56 },
+  { emoji: '🐋', name: 'Cá Voi', minVal: 300, maxVal: 800, weight: 3, minSize: 50, maxSize: 60 },
+  { emoji: '👑', name: 'Vua Biển', minVal: 1000, maxVal: 3000, weight: 1, minSize: 44, maxSize: 52 },
+];
+
+let state = {
+  money: 100,
+  totalFish: 0,
+  maxLine: 1,
+  catchSpeed: 1,
+  luck: 1,
+  lineLevel: 1,
+  speedLevel: 1,
+  luckLevel: 1,
+  fishCaught: {},
+  bait: 10,
+};
+
+FISH_TYPES.forEach(f => { state.fishCaught[f.name] = 0; });
+
+function save() { localStorage.setItem('fishingSave', JSON.stringify(state)); }
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem('fishingSave'));
+    if (d) {
+      FISH_TYPES.forEach(f => { if (d.fishCaught?.[f.name] === undefined) d.fishCaught[f.name] = 0; });
+      state = d;
+    }
+  } catch(_) {}
+}
+
+function formatNum(n) {
+  if (n >= 1e9) return (n/1e9).toFixed(1)+'B';
+  if (n >= 1e6) return (n/1e6).toFixed(1)+'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1)+'K';
+  return Math.floor(n).toString();
+}
+
+function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+function pickFish() {
+  const total = FISH_TYPES.reduce((s, f) => s + f.weight, 0);
+  let r = Math.random() * total * state.luck; // weighted with luck scaling
+  // but still ensure lower fish are common
+  for (const f of FISH_TYPES) {
+    r -= f.weight;
+    if (r <= 0) return f;
+  }
+  return FISH_TYPES[0];
+}
+
+let isFishing = false;
+let fishingTimer = null;
+
+function startFishing() {
+  if (isFishing) return;
+  if (state.bait <= 0) {
+    setStatus('Hết mồi!');
+    return;
+  }
+  isFishing = true;
+  state.bait--;
+  const btn = document.getElementById('castBtn');
+  btn.textContent = '⏳ Đang câu...';
+  btn.classList.add('fishing');
+  btn.disabled = true;
+  setStatus('Đợi cá cắn câu...');
+
+  const baseTime = Math.max(800, 3000 - state.catchSpeed * 200);
+  const time = baseTime + rand(0, 1500);
+
+  fishingTimer = setTimeout(() => {
+    catchFish();
+  }, time);
+}
+
+function catchFish() {
+  const fish = pickFish();
+  const value = rand(fish.minVal, fish.maxVal) * state.luck;
+  const mult = 1 + (state.maxLine - 1) * 0.2;
+  const earned = Math.floor(value * mult);
+
+  state.money += earned;
+  state.totalFish++;
+  state.fishCaught[fish.name]++;
+
+  setStatus(`🎉 ${fish.emoji} ${fish.name}! +${formatNum(earned)}`);
+  showFishCatch(fish);
+
+  save();
+  render();
+  setTimeout(() => {
+    stopFishing();
+  }, 600);
+}
+
+function showFishCatch(fish) {
+  const area = document.getElementById('fishArea');
+  const el = document.createElement('div');
+  el.style.cssText = `position:absolute;font-size:${rand(fish.minSize, fish.maxSize)}px;left:${rand(10, 80)}%;top:${rand(10, 70)}%;animation:catchAnim 0.6s ease-out forwards;filter:drop-shadow(0 0 20px rgba(255,215,0,0.6));pointer-events:none;z-index:10;`;
+  el.textContent = fish.emoji;
+  const style = document.createElement('style');
+  style.textContent = `@keyframes catchAnim { 0% { transform:scale(0) rotate(0deg);opacity:0; } 50% { transform:scale(1.3) rotate(180deg);opacity:1; } 100% { transform:scale(1) rotate(360deg);opacity:0; } }`;
+  document.head.appendChild(style);
+  el.appendChild(style);
+  area.appendChild(el);
+  setTimeout(() => el.remove(), 700);
+}
+
+function stopFishing() {
+  isFishing = false;
+  if (fishingTimer) { clearTimeout(fishingTimer); fishingTimer = null; }
+  const btn = document.getElementById('castBtn');
+  btn.textContent = '🎣 Thả câu';
+  btn.classList.remove('fishing');
+  btn.disabled = false;
+  if (state.bait <= 0) setStatus('Hết mồi rồi! Mua thêm trong shop');
+}
+
+function setStatus(msg) {
+  document.getElementById('statusText').textContent = msg;
+}
+
+function renderFish() {
+  const container = document.getElementById('fishContainer');
+  container.innerHTML = '';
+  const count = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < count; i++) {
+    const fish = FISH_TYPES[rand(0, 2)];
+    const el = document.createElement('div');
+    el.className = 'fish' + (Math.random() > 0.7 ? ' big' : '') + (Math.random() > 0.7 ? ' small' : '');
+    el.textContent = fish.emoji;
+    el.style.left = rand(5, 75) + '%';
+    el.style.top = rand(35, 75) + '%';
+    el.style.animationDuration = (3 + Math.random() * 3) + 's';
+    el.style.animationDelay = (Math.random() * 2) + 's';
+    container.appendChild(el);
+  }
+}
+
+function render() {
+  document.getElementById('money').textContent = formatNum(state.money);
+
+  // Upgrades
+  const container = document.getElementById('upgrades');
+  container.innerHTML = '';
+
+  const upgrades = [
+    { id: 'bait', icon: '🪱', name: 'Mồi Câu', desc: `Còn: ${state.bait}`, cost: Math.floor(10 * Math.pow(1.3, state.bait > 10 ? Math.floor(state.bait/5) : 1)), action: () => { state.bait += 5; return true; } },
+    { id: 'line', icon: '🎣', name: 'Cần Câu', desc: `Cấp ${state.lineLevel} (+${Math.floor((state.lineLevel-1)*20)}% giá trị)`, cost: Math.floor(80 * Math.pow(1.7, state.lineLevel-1)), action: () => { state.maxLine++; state.lineLevel++; return true; } },
+    { id: 'speed', icon: '⚡', name: 'Tốc Độ', desc: `Cấp ${state.speedLevel} (-${Math.floor((state.speedLevel-1)*10)}% thời gian)`, cost: Math.floor(60 * Math.pow(1.6, state.speedLevel-1)), action: () => { state.catchSpeed++; state.speedLevel++; return true; } },
+    { id: 'luck', icon: '🍀', name: 'May Mắn', desc: `Cấp ${state.luckLevel} (x${(state.luck).toFixed(1)} giá trị)`, cost: Math.floor(120 * Math.pow(1.8, state.luckLevel-1)), action: () => { state.luck += 0.2; state.luckLevel++; return true; } },
+  ];
+
+  upgrades.forEach(u => {
+    const canBuy = state.money >= u.cost;
+    const div = document.createElement('div');
+    div.className = 'upgrade';
+    div.innerHTML = `
+      <div class="upgrade-icon">${u.icon}</div>
+      <div class="upgrade-name">${u.name}</div>
+      <div class="upgrade-info">${u.desc}</div>
+      <button class="upgrade-buy" ${canBuy ? '' : 'disabled'}>${formatNum(u.cost)}</button>
+    `;
+    div.querySelector('button').addEventListener('click', () => {
+      if (state.money < u.cost) return;
+      state.money -= u.cost;
+      u.action();
+      save(); render();
+    });
+    container.appendChild(div);
+  });
+
+  // Collection
+  const col = document.getElementById('collection');
+  col.innerHTML = '';
+  FISH_TYPES.forEach(f => {
+    const count = state.fishCaught[f.name] || 0;
+    const div = document.createElement('div');
+    div.className = 'fish-card';
+    div.innerHTML = `<div class="emoji">${f.emoji}</div><div class="fcount">${count}</div><div class="fval">${formatNum(f.minVal)}-${formatNum(f.maxVal)}</div>`;
+    col.appendChild(div);
+  });
+}
+
+// Events
+document.getElementById('castBtn').addEventListener('click', startFishing);
+
+// Bubbles background
+function createBubble() {
+  const area = document.getElementById('fishArea');
+  const b = document.createElement('div');
+  const size = rand(4, 14);
+  b.style.cssText = `position:absolute;width:${size}px;height:${size}px;border-radius:50%;background:rgba(255,255,255,0.06);left:${rand(0, 95)}%;bottom:-10px;animation:bubbleUp ${rand(3, 7)}s linear infinite;pointer-events:none;`;
+  const s = document.createElement('style');
+  s.textContent = `@keyframes bubbleUp { 0% { bottom:-10px;opacity:0; } 10% { opacity:1; } 90% { opacity:0.3; } 100% { bottom:100%;opacity:0; } }`;
+  b.appendChild(s);
+  area.appendChild(b);
+  setTimeout(() => b.remove(), 7000);
+}
+
+load();
+render();
+renderFish();
+setInterval(renderFish, 8000);
+setInterval(createBubble, 1200);
+setInterval(save, 15000);
+</script>
+</body>
+</html>
